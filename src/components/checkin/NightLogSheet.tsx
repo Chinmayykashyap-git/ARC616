@@ -7,6 +7,9 @@ import {
   Footprints,
   HeartPulse,
   Moon,
+  Plus,
+  Search,
+  Undo2,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -21,6 +24,14 @@ import {
   formatSleepDuration,
   generateDayVerdict,
 } from '../../services/reviewEngine';
+import {
+  INDIAN_MEAL_PRESETS,
+  IndianMealPreset,
+  loadCustomMealPresets,
+  MEAL_PRESET_CATEGORIES,
+  MealPresetCategory,
+  saveCustomMealPreset,
+} from '../../data/indianMealPresets';
 import { DayVerdictLabel } from '../../types';
 
 interface Props {
@@ -84,6 +95,35 @@ export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) =
   const [sleepTouched, setSleepTouched] = useState(false);
   const [savedView, setSavedView] = useState(false);
 
+  // Indian Meal Preset Picker State
+  const [mealCategory, setMealCategory] = useState<'All' | MealPresetCategory>('All');
+  const [mealQuery, setMealQuery] = useState('');
+  const [customPresets, setCustomPresets] = useState<IndianMealPreset[]>(() => loadCustomMealPresets());
+  const [addedHistory, setAddedHistory] = useState<IndianMealPreset[]>([]);
+  const [showCustomCreator, setShowCustomCreator] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customCal, setCustomCal] = useState('');
+  const [customP, setCustomP] = useState('');
+  const [customC, setCustomC] = useState('');
+  const [customF, setCustomF] = useState('');
+  const [customCat, setCustomCat] = useState<MealPresetCategory>('Staples');
+
+  const allMealPresets = useMemo(
+    () => [...customPresets, ...INDIAN_MEAL_PRESETS],
+    [customPresets]
+  );
+
+  const visibleMealPresets = useMemo(() => {
+    const q = mealQuery.trim().toLowerCase();
+    return allMealPresets.filter((item) => {
+      if (mealCategory !== 'All' && item.category !== mealCategory) return false;
+      if (q && !item.name.toLowerCase().includes(q) && !item.category.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [allMealPresets, mealCategory, mealQuery]);
+
   useEffect(() => {
     if (!open) {
       setSavedView(false);
@@ -116,6 +156,7 @@ export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) =
       setSleepTouched(false);
     }
     setSavedView(false);
+    setAddedHistory([]);
   }, [existingEntry, open, selectedDate]);
 
   const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
@@ -206,6 +247,53 @@ export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) =
   const bumpSteps = (delta: number) => {
     const next = Math.max(0, parsedSteps + delta);
     setStepsInput(String(next));
+  };
+
+  const applyMealPreset = (meal: IndianMealPreset) => {
+    setCaloriesInput(String(parsedCalories + meal.calories));
+    setProteinInput(String(parsedProtein + meal.proteinG));
+    setCarbsInput(String(parsedCarbs + meal.carbsG));
+    setFatsInput(String(parsedFats + meal.fatsG));
+    setAddedHistory((prev) => [...prev, meal]);
+  };
+
+  const undoLastMeal = () => {
+    if (addedHistory.length === 0) return;
+    const last = addedHistory[addedHistory.length - 1];
+    setCaloriesInput(String(Math.max(0, parsedCalories - last.calories)));
+    setProteinInput(String(Math.max(0, parsedProtein - last.proteinG)));
+    setCarbsInput(String(Math.max(0, parsedCarbs - last.carbsG)));
+    setFatsInput(String(Math.max(0, parsedFats - last.fatsG)));
+    setAddedHistory((prev) => prev.slice(0, -1));
+  };
+
+  const createAndApplyCustomMeal = () => {
+    const cleanName = customName.trim();
+    const kcal = Math.max(0, parseInt(customCal, 10) || 0);
+    const p = Math.max(0, parseInt(customP, 10) || 0);
+    const c = Math.max(0, parseInt(customC, 10) || 0);
+    const f = Math.max(0, parseInt(customF, 10) || 0);
+    if (!cleanName || (kcal === 0 && p === 0 && c === 0 && f === 0)) return;
+
+    const updated = saveCustomMealPreset({
+      name: cleanName,
+      category: customCat,
+      calories: kcal,
+      proteinG: p,
+      carbsG: c,
+      fatsG: f,
+    });
+    setCustomPresets(updated);
+    if (updated[0]) {
+      applyMealPreset(updated[0]);
+    }
+    setCustomName('');
+    setCustomCal('');
+    setCustomP('');
+    setCustomC('');
+    setCustomF('');
+    setShowCustomCreator(false);
+    showToast(`Added custom meal: ${cleanName}`);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -492,6 +580,156 @@ export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) =
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums placeholder:text-[#838D96]/40 focus:outline-none focus:border-[#9CC8BA]/50"
                   />
                 </label>
+              </div>
+
+              {/* Quick-Add Indian Meal Presets */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    QUICK-ADD MEALS
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {addedHistory.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={undoLastMeal}
+                        data-testid="undo-meal-preset-btn"
+                        className="text-[11px] text-[#838D96] hover:text-white inline-flex items-center gap-1"
+                      >
+                        <Undo2 className="w-3 h-3" strokeWidth={1.75} /> Undo last
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomCreator((v) => !v)}
+                      data-testid="toggle-custom-meal-btn"
+                      className="text-[11px] font-medium text-[#9CC8BA] inline-flex items-center gap-0.5"
+                    >
+                      <Plus className="w-3 h-3" strokeWidth={2} /> Custom
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline + Custom Meal Creator */}
+                {showCustomCreator && (
+                  <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-3 space-y-2">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <input
+                        type="text"
+                        value={customName}
+                        onChange={(e) => setCustomName(e.target.value)}
+                        placeholder="Meal name"
+                        className="col-span-2 min-h-[36px] px-2.5 rounded-lg bg-[#14181B] border border-[#1E2328] text-xs text-white placeholder:text-[#838D96]/60 focus:outline-none focus:border-[#9CC8BA]/50"
+                      />
+                      <select
+                        value={customCat}
+                        onChange={(e) => setCustomCat(e.target.value as MealPresetCategory)}
+                        className="min-h-[36px] px-2 rounded-lg bg-[#14181B] border border-[#1E2328] text-[11px] text-[#9CC8BA]"
+                      >
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Staples">Staples</option>
+                        <option value="Protein">Protein</option>
+                        <option value="Snacks">Snacks</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        value={customCal}
+                        onChange={(e) => setCustomCal(e.target.value)}
+                        placeholder="kcal"
+                        className="min-h-[34px] px-2 rounded-lg bg-[#14181B] border border-[#1E2328] text-xs text-white tabular-nums text-center"
+                      />
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        value={customP}
+                        onChange={(e) => setCustomP(e.target.value)}
+                        placeholder="P (g)"
+                        className="min-h-[34px] px-2 rounded-lg bg-[#14181B] border border-[#1E2328] text-xs text-white tabular-nums text-center"
+                      />
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        value={customC}
+                        onChange={(e) => setCustomC(e.target.value)}
+                        placeholder="C (g)"
+                        className="min-h-[34px] px-2 rounded-lg bg-[#14181B] border border-[#1E2328] text-xs text-white tabular-nums text-center"
+                      />
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        value={customF}
+                        onChange={(e) => setCustomF(e.target.value)}
+                        placeholder="F (g)"
+                        className="min-h-[34px] px-2 rounded-lg bg-[#14181B] border border-[#1E2328] text-xs text-white tabular-nums text-center"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={createAndApplyCustomMeal}
+                      className="w-full min-h-[36px] rounded-lg bg-[#1E2328] border border-[#9CC8BA]/30 text-xs font-semibold text-[#9CC8BA] active:scale-[0.98]"
+                    >
+                      Save & Add to Log
+                    </button>
+                  </div>
+                )}
+
+                {/* Slim Category Filter Pill Strip */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {MEAL_PRESET_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setMealCategory(cat.id)}
+                      className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium whitespace-nowrap transition ${
+                        mealCategory === cat.id
+                          ? 'bg-[#1E2328] text-[#9CC8BA] border border-[#9CC8BA]/30'
+                          : 'bg-[#0B0D0F] text-[#838D96] border border-[#1E2328]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Compact Meal Search */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#838D96] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={mealQuery}
+                    onChange={(e) => setMealQuery(e.target.value)}
+                    placeholder="Search meals..."
+                    className="w-full min-h-[36px] pl-8 pr-3 rounded-full bg-[#0B0D0F] border border-[#1E2328] text-xs text-white placeholder:text-[#838D96]/60 focus:outline-none focus:border-[#9CC8BA]/40"
+                  />
+                </div>
+
+                {/* Scrollable Quick-Add Chips */}
+                <div className="max-h-[160px] overflow-y-auto flex flex-wrap gap-1.5 pr-0.5">
+                  {visibleMealPresets.length === 0 ? (
+                    <div className="w-full py-3 text-center text-[11px] text-[#838D96]">
+                      No meals match “{mealQuery}”. Tap + Custom above to add it.
+                    </div>
+                  ) : (
+                    visibleMealPresets.map((meal) => (
+                      <button
+                        key={meal.id}
+                        type="button"
+                        onClick={() => applyMealPreset(meal)}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#0B0D0F] border border-[#1E2328] hover:border-[#9CC8BA]/35 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+                      >
+                        <div className="text-[11px] font-medium text-white leading-tight">
+                          {meal.name}
+                        </div>
+                        <div className="text-[10px] text-[#838D96] tabular-nums mt-0.5">
+                          {meal.calories} kcal · <span className="text-[#9CC8BA]">{meal.proteinG}g P</span> · {meal.carbsG}C · {meal.fatsG}F
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
               </div>
 
               {/* Subtle Horizontal Macro Split Bar */}

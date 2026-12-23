@@ -45,7 +45,6 @@ export const AnalyticsPage: React.FC = () => {
     recoveryLog,
     latestWeightKg,
     updateProfile,
-    loadDemoTelemetry,
   } = useApp();
 
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('7d');
@@ -174,14 +173,6 @@ export const AnalyticsPage: React.FC = () => {
           <div className="text-[10px] tracking-[0.2em] uppercase text-[#838D96]">BIOMETRICS & TELEMETRY</div>
           <h1 className="text-xl font-semibold text-white mt-0.5">Analytics</h1>
         </div>
-        {workouts.length === 0 && (
-          <button
-            onClick={loadDemoTelemetry}
-            className="min-h-[34px] px-3 rounded-full bg-[#1E2328] text-xs font-medium text-[#9CC8BA] shrink-0 active:scale-[0.98]"
-          >
-            Seed Demo
-          </button>
-        )}
       </div>
 
       {/* On-Demand IG-Story Weekly & Monthly Reviews */}

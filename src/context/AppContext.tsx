@@ -55,7 +55,6 @@ import { supabase } from '../services/supabaseClient';
 import { calculateEstimated1RM, computeActiveStreak } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
-import { seedSampleTwoCycles } from '../data/demoHistory';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -173,7 +172,6 @@ interface AppContextValue {
   logRecovery: (entry: Omit<RecoveryEntry, 'id' | 'version' | 'updatedAt'> & { id?: string }) => Promise<void>;
   addProgressPhoto: (photo: Omit<ProgressPhoto, 'id' | 'version' | 'updatedAt'>) => Promise<void>;
   removeProgressPhoto: (id: string) => Promise<void>;
-  loadDemoTelemetry: () => Promise<void>;
   reloadAll: () => Promise<void>;
 
   toast: string | null;
@@ -1125,12 +1123,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [reloadAll, showToast]
   );
 
-  const loadDemoTelemetry = useCallback(async () => {
-    const count = await seedSampleTwoCycles();
-    await reloadAll();
-    showToast(`Loaded ${count} sample ARC 616 sessions (2 full cycles)`);
-  }, [reloadAll, showToast]);
-
   const value: AppContextValue = {
     ready,
     needsOnboarding,
@@ -1203,7 +1195,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logRecovery,
     addProgressPhoto,
     removeProgressPhoto,
-    loadDemoTelemetry,
     reloadAll: async () => {
       await reloadAll();
     },

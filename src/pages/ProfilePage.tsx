@@ -11,7 +11,6 @@ import {
   Save,
   Scale,
   Smartphone,
-  Sparkles,
   Trash2,
   Upload,
   User,
@@ -65,7 +64,6 @@ export const ProfilePage: React.FC = () => {
     logBodyMetric,
     addProgressPhoto,
     removeProgressPhoto,
-    loadDemoTelemetry,
     resetApp,
     isStandalonePWA,
     setShowInstallPrompt,
@@ -821,21 +819,6 @@ export const ProfilePage: React.FC = () => {
           </div>
         )}
       </form>
-
-      {/* Optional Sample Telemetry Seeder */}
-      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3">
-        <div>
-          <div className="text-sm font-semibold text-white">Preview Analytics</div>
-          <div className="text-xs text-[#838D96]">Optionally populate 2 sample microcycles</div>
-        </div>
-        <button
-          type="button"
-          onClick={loadDemoTelemetry}
-          className="min-h-[40px] px-3.5 rounded-xl bg-[#1E2328] text-xs font-medium text-[#9CC8BA] flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
-        >
-          <Sparkles className="w-3.5 h-3.5" /> Seed 2 Cycles
-        </button>
-      </div>
 
       {/* Install App Re-Trigger */}
       {!isStandalonePWA && (
