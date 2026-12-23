@@ -240,6 +240,17 @@ export interface DayVerdict {
   summary: string;
 }
 
+export interface LoggedMeal {
+  id: string;
+  mealNumber: number; // 1, 2, 3... auto-numbered & re-indexed on delete
+  name: string;       // e.g. "2 Aloo Paratha + Curd" or "Meal 1"
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  loggedAt: string;   // ISO timestamp
+}
+
 export interface BodyMetric extends SyncEntity {
   date: string; // YYYY-MM-DD
   weightKg: number;
@@ -253,6 +264,7 @@ export interface BodyMetric extends SyncEntity {
   proteinGrams?: number;
   carbsG?: number;
   fatsG?: number;
+  meals?: LoggedMeal[];
   steps?: number;
   sleepStart?: string; // 24h "HH:mm"
   sleepEnd?: string; // 24h "HH:mm"

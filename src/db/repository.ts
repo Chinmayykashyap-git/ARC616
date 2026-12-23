@@ -435,6 +435,7 @@ export async function upsertDailyBodyMetric(
     proteinGrams: patch.proteinGrams !== undefined ? patch.proteinGrams : existingForDate?.proteinGrams,
     carbsG: patch.carbsG !== undefined ? patch.carbsG : existingForDate?.carbsG,
     fatsG: patch.fatsG !== undefined ? patch.fatsG : existingForDate?.fatsG,
+    meals: patch.meals !== undefined ? patch.meals : existingForDate?.meals,
     steps: patch.steps !== undefined ? patch.steps : existingForDate?.steps,
     sleepStart: patch.sleepStart !== undefined ? patch.sleepStart : existingForDate?.sleepStart,
     sleepEnd: patch.sleepEnd !== undefined ? patch.sleepEnd : existingForDate?.sleepEnd,
