@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ChevronRight,
   Download,
   ExternalLink,
   LogOut,
@@ -17,7 +18,6 @@ import {
   Utensils,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { DietComparisonView } from '../components/comparisons/DietComparisonView';
 import { PhysiqueComparisonView } from '../components/comparisons/PhysiqueComparisonView';
 import {
   ACTIVITY_OPTIONS,
@@ -30,7 +30,6 @@ import {
 } from '../services/calculations';
 import { formatRelativeSyncTime } from '../services/supabaseClient';
 import { deriveInitials } from '../data/seedProfile';
-import { generateUUID } from '../db/database';
 import { ActivityLevel } from '../types';
 
 const GoogleMark: React.FC = () => (
@@ -67,6 +66,7 @@ export const ProfilePage: React.FC = () => {
     resetApp,
     isStandalonePWA,
     setShowInstallPrompt,
+    setSecondaryView,
     authUser,
     authBusy,
     handleSignInWithGoogle,
@@ -107,11 +107,6 @@ export const ProfilePage: React.FC = () => {
   const [mArms, setMArms] = useState('');
   const [mThighs, setMThighs] = useState('');
   const [mCalves, setMCalves] = useState('');
-
-  const [mealName, setMealName] = useState('');
-  const [mealItems, setMealItems] = useState('');
-  const [mealCal, setMealCal] = useState('');
-  const [mealProt, setMealProt] = useState('');
 
   const [photoPose, setPhotoPose] = useState<'front' | 'side' | 'back' | 'arms_double_bicep'>('front');
   const [driveUrl, setDriveUrl] = useState('');
@@ -229,29 +224,6 @@ export const ProfilePage: React.FC = () => {
     setMCalves('');
   };
 
-  const handleAddMeal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!mealName.trim()) return;
-    const nextMeal = {
-      id: generateUUID(),
-      name: mealName.trim(),
-      items: mealItems.trim() || 'Custom meal',
-      calories: parseInt(mealCal, 10) || 0,
-      proteinGrams: parseInt(mealProt, 10) || 0,
-      carbsGrams: 0,
-      fatGrams: 0,
-    };
-    await updateProfile({ dietTemplate: [...profile.dietTemplate, nextMeal] });
-    setMealName('');
-    setMealItems('');
-    setMealCal('');
-    setMealProt('');
-  };
-
-  const removeMeal = async (mealId: string) => {
-    await updateProfile({ dietTemplate: profile.dietTemplate.filter((m) => m.id !== mealId) });
-  };
-
   const handleAddPhoto = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!driveUrl.trim()) return;
@@ -269,10 +241,22 @@ export const ProfilePage: React.FC = () => {
     setPhotoNotes('');
   };
 
-  const toggleDietSwap = async (swapId: string) => {
-    const updated = profile.dietSwaps.map((s) => (s.id === swapId ? { ...s, enabled: !s.enabled } : s));
-    await updateProfile({ dietSwaps: updated });
-  };
+  const todayIso = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+  })();
+  const todayMetric = bodyMetrics.find((m) => m.date === todayIso && !m.deleted);
+  const todayMeals = todayMetric?.meals || [];
+  const todayMealKcal =
+    todayMeals.length > 0
+      ? todayMeals.reduce((s, m) => s + (m.calories || 0), 0)
+      : todayMetric?.caloriesConsumed || 0;
+  const todayMealProtein =
+    todayMeals.length > 0
+      ? todayMeals.reduce((s, m) => s + (m.protein || 0), 0)
+      : todayMetric?.proteinGrams || 0;
 
   const initials = deriveInitials(athleteName);
 
@@ -671,78 +655,27 @@ export const ProfilePage: React.FC = () => {
 
       <PhysiqueComparisonView metrics={bodyMetrics} />
 
-      {/* Custom Meal Template Builder */}
-      <div className="arc-panel rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Utensils className="w-4 h-4 text-arc-cyan" />
-          <h3 className="text-base font-semibold text-white">Custom Meal Template</h3>
+      {/* Direct Link to Full Meals Logger (Replaces old Custom Meal Template) */}
+      <button
+        type="button"
+        onClick={() => setSecondaryView('meals')}
+        className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+            <Utensils className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white">Meals</div>
+            <div className="text-xs text-[#838D96] tabular-nums truncate">
+              {todayMeals.length > 0
+                ? `${todayMeals.length} ${todayMeals.length === 1 ? 'meal' : 'meals'} · ${todayMealKcal} kcal · ${todayMealProtein}g P today`
+                : 'Log meals, calories & macros with Indian presets'}
+            </div>
+          </div>
         </div>
-        <form onSubmit={handleAddMeal} className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              value={mealName}
-              onChange={(e) => setMealName(e.target.value)}
-              placeholder="Meal name"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
-            />
-            <input
-              value={mealItems}
-              onChange={(e) => setMealItems(e.target.value)}
-              placeholder="Foods / notes"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
-            />
-            <input
-              type="number"
-              value={mealCal}
-              onChange={(e) => setMealCal(e.target.value)}
-              placeholder="Calories (kcal)"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white tabular-nums"
-            />
-            <input
-              type="number"
-              value={mealProt}
-              onChange={(e) => setMealProt(e.target.value)}
-              placeholder="Protein (g)"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white tabular-nums"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full min-h-[42px] rounded-xl bg-obsidian-elevated border border-white/[0.08] text-arc-cyan text-xs font-semibold"
-          >
-            + Add Meal
-          </button>
-        </form>
-
-        {profile.dietTemplate.length > 0 && (
-          <div className="divide-y divide-white/[0.06]">
-            {profile.dietTemplate.map((m) => (
-              <div key={m.id} className="py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-white">{m.name}</div>
-                  <div className="text-xs text-titanium truncate">{m.items}</div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="text-right text-xs tabular-nums">
-                    <div className="text-arc-cyan font-semibold">{m.proteinGrams}g P</div>
-                    <div className="text-titanium">{m.calories} kcal</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeMeal(m.id)}
-                    className="w-8 h-8 rounded-lg bg-obsidian-elevated flex items-center justify-center text-stark-crimson"
-                    aria-label={`Remove ${m.name}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <DietComparisonView profile={profile} latestWeightKg={latestWeightKg} onToggleSwap={toggleDietSwap} />
+        <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+      </button>
 
       {/* Progress Photos (Drive Refs) */}
       <form onSubmit={handleAddPhoto} className="arc-panel rounded-2xl p-4 space-y-2.5">

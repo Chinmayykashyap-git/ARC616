@@ -6,6 +6,7 @@ import {
   HeartPulse,
   Shield,
   UserCheck,
+  Utensils,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -13,13 +14,29 @@ import { SecondaryView } from '../../types';
 import { toDisplayWeight } from '../../services/calculations';
 
 export const MoreDrawer: React.FC = () => {
-  const { moreOpen, setMoreOpen, setSecondaryView, profile, latestWeightKg } = useApp();
+  const { moreOpen, setMoreOpen, setSecondaryView, profile, bodyMetrics, latestWeightKg } = useApp();
 
   if (!moreOpen) return null;
 
   const unit = profile.defaultUnit || 'kg';
   const currW = latestWeightKg > 0 ? toDisplayWeight(latestWeightKg, unit) : '—';
   const targW = profile.targetWeightKg > 0 ? toDisplayWeight(profile.targetWeightKg, unit) : '—';
+
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  const todayMetric = bodyMetrics.find((m) => m.date === todayIso && !m.deleted);
+  const todayMeals = todayMetric?.meals || [];
+  const todayMealCalories =
+    todayMeals.length > 0
+      ? todayMeals.reduce((sum, m) => sum + (m.calories || 0), 0)
+      : todayMetric?.caloriesConsumed || 0;
+
+  const mealsSubtitle =
+    todayMeals.length > 0
+      ? `${todayMeals.length} ${todayMeals.length === 1 ? 'meal' : 'meals'} · ${todayMealCalories} kcal`
+      : 'Log meals, calories & macros';
 
   const openModule = (view: SecondaryView) => {
     setMoreOpen(false);
@@ -32,6 +49,12 @@ export const MoreDrawer: React.FC = () => {
     subtitle: string;
     icon: React.ReactNode;
   }[] = [
+    {
+      view: 'meals',
+      title: 'Meals',
+      subtitle: mealsSubtitle,
+      icon: <Utensils className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />,
+    },
     {
       view: 'anatomy',
       title: 'Anatomical Muscle Map',
@@ -86,7 +109,7 @@ export const MoreDrawer: React.FC = () => {
           </button>
         </div>
 
-        {/* Clean Hairline Rows (Zero Exposed Backend Config) */}
+        {/* Clean Hairline Rows */}
         <div className="divide-y divide-white/[0.05]">
           {modules.map((m) => (
             <button
@@ -100,7 +123,7 @@ export const MoreDrawer: React.FC = () => {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-white">{m.title}</div>
-                <div className="text-xs text-[#838D96] truncate">{m.subtitle}</div>
+                <div className="text-xs text-[#838D96] truncate tabular-nums">{m.subtitle}</div>
               </div>
               <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
             </button>

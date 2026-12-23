@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, Sparkles } from 'lucide-react';
+import { CalendarDays, ChevronRight, Sparkles, Utensils } from 'lucide-react';
 import {
   Bar,
   ComposedChart,
@@ -19,7 +19,6 @@ import { MacroStepChart } from '../components/charts/MacroStepChart';
 import { CycleComparisonView } from '../components/comparisons/CycleComparisonView';
 import { PhysiqueComparisonView } from '../components/comparisons/PhysiqueComparisonView';
 import { ArmBalanceComparison } from '../components/comparisons/ArmBalanceComparison';
-import { DietComparisonView } from '../components/comparisons/DietComparisonView';
 import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
 import { ProofLedger } from '../components/home/ProofLedger';
 import {
@@ -44,7 +43,7 @@ export const AnalyticsPage: React.FC = () => {
     bodyMetrics,
     recoveryLog,
     latestWeightKg,
-    updateProfile,
+    setSecondaryView,
   } = useApp();
 
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('7d');
@@ -161,10 +160,22 @@ export const AnalyticsPage: React.FC = () => {
     { id: 'recovery', label: 'Recovery' },
   ];
 
-  const toggleDietSwap = async (swapId: string) => {
-    const updated = profile.dietSwaps.map((s) => (s.id === swapId ? { ...s, enabled: !s.enabled } : s));
-    await updateProfile({ dietSwaps: updated });
-  };
+  const todayIso = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+  }, []);
+  const todayMetric = bodyMetrics.find((m) => m.date === todayIso && !m.deleted);
+  const todayMeals = todayMetric?.meals || [];
+  const todayMealCalories =
+    todayMeals.length > 0
+      ? todayMeals.reduce((s, m) => s + (m.calories || 0), 0)
+      : todayMetric?.caloriesConsumed || 0;
+  const todayMealProtein =
+    todayMeals.length > 0
+      ? todayMeals.reduce((s, m) => s + (m.protein || 0), 0)
+      : todayMetric?.proteinGrams || 0;
 
   return (
     <div className="space-y-4">
@@ -402,11 +413,28 @@ export const AnalyticsPage: React.FC = () => {
             personalRecords={personalRecords}
           />
           <PhysiqueComparisonView metrics={bodyMetrics} />
-          <DietComparisonView
-            profile={profile}
-            latestWeightKg={latestWeightKg}
-            onToggleSwap={toggleDietSwap}
-          />
+          <button
+            type="button"
+            onClick={() => setSecondaryView('meals')}
+            className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+                <Utensils className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+                  TODAY’S MEALS
+                </div>
+                <div className="text-sm font-semibold text-white tabular-nums mt-0.5">
+                  {todayMeals.length > 0
+                    ? `${todayMeals.length} ${todayMeals.length === 1 ? 'meal' : 'meals'} · ${todayMealCalories} kcal · ${todayMealProtein}g P`
+                    : `0 meals · Target ${calorieCeiling} kcal / ${profile.proteinTargetMin || 150}g P`}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+          </button>
         </>
       )}
 

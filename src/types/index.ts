@@ -339,6 +339,7 @@ export type SecondaryView =
   | null
   | 'anatomy'
   | 'armoury'
+  | 'meals'
   | 'recovery'
   | 'profile'
   | 'plates';

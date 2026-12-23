@@ -18,6 +18,7 @@ import { MoreDrawer } from './MoreDrawer';
 import { StickyRestTimer } from './StickyRestTimer';
 
 const SECONDARY_TITLES: Record<string, string> = {
+  meals: 'Meals',
   anatomy: 'Anatomy Map',
   armoury: 'Exercise Armoury',
   recovery: 'Recovery & Readiness',

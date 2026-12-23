@@ -13,6 +13,7 @@ import { ArmouryPage } from './pages/ArmouryPage';
 import { RecoveryPage } from './pages/RecoveryPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { PlatesPage } from './pages/PlatesPage';
+import { MealsView } from './components/nutrition/MealsView';
 
 const ViewRouter: React.FC = () => {
   const {
@@ -47,6 +48,7 @@ const ViewRouter: React.FC = () => {
   }
 
   const renderContent = () => {
+    if (secondaryView === 'meals') return <MealsView />;
     if (secondaryView === 'anatomy') return <AnatomyPage />;
     if (secondaryView === 'armoury') return <ArmouryPage />;
     if (secondaryView === 'recovery') return <RecoveryPage />;
