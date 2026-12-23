@@ -17,12 +17,16 @@ import { ArcReactorGauge } from '../components/diagrams/ArcReactorGauge';
 import { MicrocycleRing } from '../components/diagrams/MicrocycleRing';
 import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleCard';
 import { DailyCheckInCard } from '../components/home/DailyCheckInCard';
+import { ProofLedger } from '../components/home/ProofLedger';
+import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
 import {
   detectWeightPlateau,
+  didMissYesterday,
   getActiveStepTarget,
   getAutoAdjustedCalorieTarget,
   getCutProgressStats,
   getTargetMusclesForDay,
+  getTimeAwareGreeting,
   toDisplayWeight,
 } from '../services/calculations';
 
@@ -35,6 +39,7 @@ export const HomePage: React.FC = () => {
     sets,
     personalRecords,
     bodyMetrics,
+    recoveryLog,
     latestWeightKg,
     latestRecovery,
     activeWorkout,
@@ -49,6 +54,8 @@ export const HomePage: React.FC = () => {
 
   const unit = profile.defaultUnit || 'kg';
   const firstName = (profile.athleteName || 'Athlete').trim().split(/\s+/)[0];
+  const greeting = useMemo(() => getTimeAwareGreeting(firstName), [firstName]);
+  const missedYesterday = useMemo(() => didMissYesterday(workouts, bodyMetrics), [bodyMetrics, workouts]);
 
   const todayRoutine = useMemo(
     () => routines.find((r) => r.dayNumber === profile.currentCycleDay) || routines[0],
@@ -148,20 +155,27 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Editorial Greeting Header */}
-      <div className="flex items-center justify-between gap-3 pt-0.5">
-        <div className="min-w-0">
+      {/* Time-Aware Editorial Greeting Header */}
+      <div className="flex items-start justify-between gap-3 pt-0.5">
+        <div className="min-w-0 space-y-1">
           <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-asgard-gold">
             Cycle {profile.currentCycleNumber} • Day {profile.currentCycleDay} of 8
           </div>
-          <h1 className="font-display font-semibold text-[30px] text-white leading-tight truncate mt-0.5">
-            Hello, {firstName}
+          <h1 className="font-display font-semibold text-[28px] text-white leading-tight">
+            {greeting.headline}
           </h1>
+          <p className="text-xs text-titanium">{greeting.whisper}</p>
+          {missedYesterday && (
+            <div className="inline-flex items-center gap-1.5 pt-0.5 text-[11px] font-mono text-asgard-gold">
+              <span className="w-1.5 h-1.5 rounded-full bg-asgard-gold" />
+              Never miss twice.
+            </div>
+          )}
         </div>
         <button
           onClick={() => setSecondaryView('profile')}
           aria-label="Open Profile"
-          className="w-12 h-12 rounded-full bg-doom-emerald/80 border border-mint-glow/25 flex items-center justify-center overflow-hidden shrink-0 active:scale-95 transition"
+          className="w-12 h-12 rounded-full bg-doom-emerald/80 border border-mint-glow/25 flex items-center justify-center overflow-hidden shrink-0 active:scale-95 transition mt-1"
         >
           {profile.avatarDataUrl ? (
             <img src={profile.avatarDataUrl} alt={profile.athleteName} className="w-full h-full object-cover" />
@@ -427,6 +441,22 @@ export const HomePage: React.FC = () => {
         />
       </div>
 
+      {/* 12-Week Proof Ledger Contribution Grid */}
+      <ProofLedger
+        workouts={workouts}
+        bodyMetrics={bodyMetrics}
+        recoveryLog={recoveryLog}
+        unit={unit}
+      />
+
+      {/* Day 1 vs. Today Split-Mirror Card */}
+      <DayOneMirrorCard
+        profile={profile}
+        workouts={workouts}
+        bodyMetrics={bodyMetrics}
+        personalRecords={personalRecords}
+      />
+
       {/* Recent Activity Feed (Icon + Title + Timestamp + Right-Aligned Delta) */}
       <div className="arc-panel rounded-[26px] p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -484,6 +514,13 @@ export const HomePage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Minimal Quiet Momentum Footer Anchor */}
+      <footer className="pt-8 pb-4 text-center">
+        <p className="font-mono text-[10px] tracking-[0.26em] text-titanium/55 uppercase">
+          ARC 616 · BUILT IN SILENCE
+        </p>
+      </footer>
     </div>
   );
 };

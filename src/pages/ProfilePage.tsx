@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Save,
   Scale,
+  Smartphone,
   Sparkles,
   Trash2,
   Utensils,
@@ -36,6 +37,8 @@ export const ProfilePage: React.FC = () => {
     setSyncDrawerOpen,
     loadDemoTelemetry,
     resetApp,
+    isStandalonePWA,
+    setShowInstallPrompt,
   } = useApp();
 
   const [unit, setUnit] = useState<'kg' | 'lb'>(profile.defaultUnit || 'kg');
@@ -666,6 +669,28 @@ export const ProfilePage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Re-Trigger Add to Home Screen Install Prompt (hidden if already standalone) */}
+      {!isStandalonePWA && (
+        <div className="arc-panel rounded-[26px] p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-mint-glow/12 border border-mint-glow/30 flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5 text-mint-glow" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white">Install ARC 616 App</div>
+              <div className="text-[11px] text-titanium truncate">Add to your Home Screen for offline gym launch</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowInstallPrompt(true)}
+            className="min-h-[42px] px-3.5 rounded-full bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-xs shrink-0"
+          >
+            Install
+          </button>
+        </div>
+      )}
 
       {/* Danger Zone: Reset App Data */}
       <div className="arc-panel-crimson rounded-[26px] p-4 space-y-2.5">

@@ -19,6 +19,8 @@ import { CycleComparisonView } from '../components/comparisons/CycleComparisonVi
 import { PhysiqueComparisonView } from '../components/comparisons/PhysiqueComparisonView';
 import { ArmBalanceComparison } from '../components/comparisons/ArmBalanceComparison';
 import { DietComparisonView } from '../components/comparisons/DietComparisonView';
+import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
+import { ProofLedger } from '../components/home/ProofLedger';
 import { toDisplayWeight } from '../services/calculations';
 
 type TimeWindow = 'week' | 'month' | 'cycle';
@@ -228,6 +230,19 @@ export const AnalyticsPage: React.FC = () => {
 
       {(filter === 'all' || filter === 'cut') && (
         <>
+          <DayOneMirrorCard
+            profile={profile}
+            workouts={workouts}
+            bodyMetrics={bodyMetrics}
+            personalRecords={personalRecords}
+          />
+          <ProofLedger
+            workouts={workouts}
+            bodyMetrics={bodyMetrics}
+            recoveryLog={recoveryLog}
+            unit={unit}
+            expanded
+          />
           <WeightTrajectoryChart profile={profile} metrics={filteredMetrics} />
           <PhysiqueComparisonView metrics={bodyMetrics} />
           <DietComparisonView

@@ -177,6 +177,81 @@ export function fromDisplayWeight(val: number, unit: 'kg' | 'lb' = 'kg'): number
   return unit === 'lb' ? Math.round((val / LB_PER_KG) * 10) / 10 : Math.round(val * 10) / 10;
 }
 
+export interface TimeAwareGreeting {
+  headline: string;
+  whisper: string;
+}
+
+export function getTimeAwareGreeting(firstName: string, dateObj = new Date()): TimeAwareGreeting {
+  const hour = dateObj.getHours();
+  const name = firstName.trim() || 'Athlete';
+  if (hour >= 4 && hour < 8) {
+    return {
+      headline: `Before the world wakes up, ${name}.`,
+      whisper: 'Quiet discipline compounds fastest.',
+    };
+  }
+  if (hour >= 8 && hour < 12) {
+    return {
+      headline: `Good morning, ${name}.`,
+      whisper: 'One good decision sets the whole day.',
+    };
+  }
+  if (hour >= 12 && hour < 17) {
+    return {
+      headline: `Afternoon, ${name}.`,
+      whisper: 'Still time to make today count.',
+    };
+  }
+  if (hour >= 17 && hour < 21) {
+    return {
+      headline: `Evening, ${name}.`,
+      whisper: 'Finish what you started.',
+    };
+  }
+  return {
+    headline: `Late session, ${name}.`,
+    whisper: 'Respect the quiet hours.',
+  };
+}
+
+export function didMissYesterday(workouts: WorkoutSession[], metrics: BodyMetric[]): boolean {
+  if (workouts.length === 0 && metrics.length <= 1) return false;
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  const yesterdayIso = y.toISOString().slice(0, 10);
+
+  const hasActivityOn = (iso: string) =>
+    workouts.some((w) => !w.deleted && (w.completedAt || w.startedAt).slice(0, 10) === iso) ||
+    metrics.some(
+      (m) =>
+        !m.deleted &&
+        m.date === iso &&
+        (m.weightKg > 0 || (m.steps ?? 0) > 0 || (m.caloriesConsumed ?? 0) > 0)
+    );
+
+  // Only show "Never miss twice." if yesterday had nothing logged and there's earlier history
+  const hasOlderHistory =
+    workouts.some((w) => !w.deleted && (w.completedAt || w.startedAt).slice(0, 10) < yesterdayIso) ||
+    metrics.some((m) => !m.deleted && m.date < yesterdayIso);
+
+  return hasOlderHistory && !hasActivityOn(yesterdayIso) && !hasActivityOn(todayIso);
+}
+
+export function getRealWorldTonnageEquivalents(tonnageKg: number): string[] {
+  if (tonnageKg <= 0) return ['Active recovery session'];
+  const cars = Math.max(0.1, Math.round((tonnageKg / 1500) * 10) / 10);
+  const motorcycles = Math.max(0.1, Math.round((tonnageKg / 210) * 10) / 10);
+  const pianos = Math.max(0.1, Math.round((tonnageKg / 350) * 10) / 10);
+  return [
+    `≈ ${cars} midsize ${cars === 1 ? 'car' : 'cars'}`,
+    `≈ ${motorcycles} ${motorcycles === 1 ? 'motorcycle' : 'motorcycles'}`,
+    `≈ ${pianos} grand ${pianos === 1 ? 'piano' : 'pianos'}`,
+  ];
+}
+
 export function computeActiveStreak(workouts: WorkoutSession[], metrics: BodyMetric[]): number {
   const activeDates = new Set<string>();
   workouts.filter((w) => !w.deleted).forEach((w) => activeDates.add((w.completedAt || w.startedAt).slice(0, 10)));

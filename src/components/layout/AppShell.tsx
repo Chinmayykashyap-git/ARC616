@@ -37,8 +37,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     syncConflicts,
     setSyncDrawerOpen,
     activeWorkout,
+    focusMode,
     toast,
   } = useApp();
+
+  const hideChrome = focusMode && Boolean(activeWorkout) && activeTab === 'train' && !secondaryView;
 
   const unsyncedCount = syncQueue.length + syncConflicts.length;
 
@@ -82,8 +85,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   return (
     <div className="min-h-screen w-full arc-grid-bg text-titanium-bright flex flex-col">
-      {/* Minimal Frosted Top Header */}
-      <header className="sticky top-0 z-30 bg-obsidian/80 backdrop-blur-xl border-b border-mint-glow/10 pt-safe">
+      {/* Minimal Frosted Top Header (Hidden in Gym Flow Focus Mode) */}
+      {!hideChrome && (
+        <header className="sticky top-0 z-30 bg-obsidian/80 backdrop-blur-xl border-b border-mint-glow/10 pt-safe">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {secondaryView ? (
@@ -122,11 +126,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </button>
         </div>
       </header>
+      )}
 
       {/* Main Content Container */}
       <main
         key={`${activeTab}-${secondaryView || 'main'}`}
-        className="flex-1 w-full max-w-3xl mx-auto px-4 pt-3.5 pb-nav-safe overflow-x-hidden view-transition"
+        className={`flex-1 w-full max-w-3xl mx-auto px-4 ${hideChrome ? 'pt-safe pb-24' : 'pt-3.5 pb-nav-safe'} overflow-x-hidden view-transition`}
       >
         {children}
       </main>
@@ -144,11 +149,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       )}
 
-      {/* Sleek Frosted Bottom Bar with Elevated Floating Center Quick-Start / Train Button */}
-      <nav
-        aria-label="Primary Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 bg-obsidian/88 backdrop-blur-2xl border-t border-mint-glow/12 pb-safe"
-      >
+      {/* Sleek Frosted Bottom Bar (Hidden in Gym Flow Focus Mode) */}
+      {!hideChrome && (
+        <nav
+          aria-label="Primary Navigation"
+          className="fixed bottom-0 inset-x-0 z-40 bg-obsidian/88 backdrop-blur-2xl border-t border-mint-glow/12 pb-safe"
+        >
         <div className="max-w-3xl mx-auto grid grid-cols-5 items-center h-[68px] px-2">
           {/* Home */}
           <button
@@ -223,6 +229,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </button>
         </div>
       </nav>
+      )}
 
       {/* Bottom Sheet Drawers */}
       <SyncDrawer />

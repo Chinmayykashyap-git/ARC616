@@ -50,6 +50,12 @@ import {
 import { calculateEstimated1RM, computeActiveStreak } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { seedSampleTwoCycles } from '../data/demoHistory';
+import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 export interface RestTimerState {
   running: boolean;
@@ -95,6 +101,15 @@ interface AppContextValue {
   setMoreOpen: (open: boolean) => void;
   syncDrawerOpen: boolean;
   setSyncDrawerOpen: (open: boolean) => void;
+  focusMode: boolean;
+  setFocusMode: (enabled: boolean) => void;
+
+  // PWA Install Prompt
+  isStandalonePWA: boolean;
+  canNativeInstall: boolean;
+  showInstallPrompt: boolean;
+  setShowInstallPrompt: (show: boolean) => void;
+  triggerNativeInstall: () => Promise<boolean>;
 
   // Onboarding & Reset
   completeOnboarding: (profile: UserProfile) => Promise<void>;
@@ -161,22 +176,26 @@ const AppContext = createContext<AppContextValue | null>(null);
 function playRestCompleteTone() {
   try {
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate([180, 80, 180]);
+      navigator.vibrate([12, 60, 18]);
     }
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(990, ctx.currentTime + 0.16);
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.36);
+    const now = ctx.currentTime;
+    // Soft warm harmonic chime (C5 + G5 gentle decay, zero harsh beep)
+    [523.25, 783.99].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.08 + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.95);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 1.0);
+    });
   } catch {
     // Optional audio
   }
@@ -204,6 +223,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [secondaryView, setSecondaryView] = useState<SecondaryView>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+
+  const [isStandalonePWA, setIsStandalonePWA] = useState<boolean>(() => isRunningStandalone());
+  const [deferredInstallEvent, setDeferredInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
+  const installCheckedRef = useRef(false);
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('OFFLINE (LOCAL)');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -326,6 +351,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [triggerSync]);
 
+  // Capture beforeinstallprompt & appinstalled for 1-tap Add to Home Screen
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallEvent(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setIsStandalonePWA(true);
+      setDeferredInstallEvent(null);
+      setShowInstallPrompt(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  // Show smart install prompt once on first Home load if not standalone and not dismissed
+  useEffect(() => {
+    if (!ready || needsOnboarding || isStandalonePWA || installCheckedRef.current) return;
+    installCheckedRef.current = true;
+    try {
+      const dismissed = localStorage.getItem(INSTALL_DISMISSED_KEY);
+      if (!dismissed) {
+        const timer = setTimeout(() => setShowInstallPrompt(true), 900);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // ignore storage failures
+    }
+  }, [isStandalonePWA, needsOnboarding, ready]);
+
+  const triggerNativeInstall = useCallback(async () => {
+    if (!deferredInstallEvent) return false;
+    await deferredInstallEvent.prompt();
+    const choice = await deferredInstallEvent.userChoice;
+    if (choice.outcome === 'accepted') {
+      setDeferredInstallEvent(null);
+      setIsStandalonePWA(true);
+      return true;
+    }
+    return false;
+  }, [deferredInstallEvent]);
+
   useEffect(() => {
     const interval = setInterval(() => {
       if (syncQueue.length > 0 || syncStatus === 'OFFLINE (LOCAL)') {
@@ -412,6 +483,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSecondaryView(null);
       showToast(`Welcome to ARC 616, ${saved.athleteName}`);
       triggerSync(saved);
+      if (!isRunningStandalone()) {
+        try {
+          localStorage.removeItem(INSTALL_DISMISSED_KEY);
+        } catch {
+          // ignore
+        }
+        setTimeout(() => setShowInstallPrompt(true), 600);
+      }
     },
     [reloadAll, showToast, triggerSync]
   );
@@ -694,6 +773,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const discardActiveWorkout = useCallback(async () => {
     setActiveWorkout(null);
+    setFocusMode(false);
     await persistActiveWorkout(null);
     stopRestTimer();
     showToast('Active session discarded');
@@ -723,6 +803,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         stepsCompleted
       );
       setActiveWorkout(null);
+      setFocusMode(false);
       stopRestTimer();
       setCompletedSummary({
         session: result.session,
@@ -881,6 +962,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setMoreOpen,
     syncDrawerOpen,
     setSyncDrawerOpen,
+    focusMode,
+    setFocusMode,
+    isStandalonePWA,
+    canNativeInstall: Boolean(deferredInstallEvent),
+    showInstallPrompt,
+    setShowInstallPrompt,
+    triggerNativeInstall,
     completeOnboarding,
     resetApp,
     syncStatus,

@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { OnboardingModal } from './components/onboarding/OnboardingModal';
 import { SessionCompleteOverlay } from './components/train/SessionCompleteOverlay';
+import { InstallAppPrompt } from './components/pwa/InstallAppPrompt';
 import { HomePage } from './pages/HomePage';
 import { TrainPage } from './pages/TrainPage';
 import { Arc616Page } from './pages/Arc616Page';
@@ -56,6 +57,7 @@ const ViewRouter: React.FC = () => {
     <>
       <AppShell>{renderContent()}</AppShell>
       <SessionCompleteOverlay />
+      <InstallAppPrompt />
     </>
   );
 };

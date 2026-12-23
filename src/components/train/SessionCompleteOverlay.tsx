@@ -1,13 +1,15 @@
 import React, { useMemo } from 'react';
-import { Award, Check, Clock, Flame, Layers, Sparkles, TrendingUp } from 'lucide-react';
+import { Award, Check, Clock, Download, Flame, Layers, Sparkles, TrendingUp } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   getPreviousExerciseDelta,
+  getRealWorldTonnageEquivalents,
   getTrainedMusclesForSession,
   toDisplayWeight,
 } from '../../services/calculations';
 import { SessionComparisonBadge } from '../comparisons/SessionComparisonBadge';
 import { DailyTargetMuscleCard } from '../diagrams/DailyTargetMuscleCard';
+import { generateAndShareSessionPoster } from '../../utils/sessionPoster';
 import { WorkoutSet } from '../../types';
 
 const HEADLINE_POOL = [
@@ -40,7 +42,11 @@ export const SessionCompleteOverlay: React.FC = () => {
     activeStreak,
     setActiveTab,
     setSecondaryView,
+    showToast,
   } = useApp();
+
+  const [equivIdx, setEquivIdx] = React.useState(0);
+  const [savingPoster, setSavingPoster] = React.useState(false);
 
   const trainedMuscles = useMemo(
     () =>
@@ -71,6 +77,37 @@ export const SessionCompleteOverlay: React.FC = () => {
   const nextRoutine = routines.find((r) => r.dayNumber === nextDayNumber);
   const unit = profile.defaultUnit || 'kg';
   const displayTonnage = Math.round(toDisplayWeight(session.totalVolumeKg, unit));
+  const equivalents = getRealWorldTonnageEquivalents(session.totalVolumeKg);
+  const currentEquivalent = equivalents[equivIdx % equivalents.length];
+
+  const handleSavePoster = async () => {
+    setSavingPoster(true);
+    try {
+      const outcome = await generateAndShareSessionPoster({
+        headline,
+        routineTitle: session.routineTitle,
+        cycleNumber: session.cycleNumber,
+        dayNumber: session.dayNumber,
+        dateLabel: new Date(session.completedAt || session.startedAt).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+        tonnageText: `${displayTonnage.toLocaleString()} ${unit}`,
+        tonnageEquivalent: currentEquivalent,
+        durationMinutes: session.durationMinutes,
+        setsCompleted: session.totalHardSets,
+        prCount: newPRs.length,
+        activeStreak,
+        trainedMuscles,
+      });
+      showToast(outcome === 'shared' ? 'Session card shared' : '9:16 Session card saved as PNG');
+    } catch {
+      showToast('Could not generate poster card');
+    } finally {
+      setSavingPoster(false);
+    }
+  };
 
   const handleDone = () => {
     clearCompletedSummary();
@@ -118,29 +155,42 @@ export const SessionCompleteOverlay: React.FC = () => {
           <p className="text-xs text-titanium">{session.routineTitle}</p>
         </div>
 
-        {/* Hero Mint-Emerald Primary Stat Strip */}
-        <div className="arc-hero-card rounded-[26px] p-4 grid grid-cols-3 gap-2 text-center">
-          <div>
-            <div className="text-[10px] font-mono uppercase opacity-75 flex items-center justify-center gap-1">
-              <TrendingUp className="w-3 h-3" /> Tonnage
+        {/* Hero Mint-Emerald Primary Stat Strip + Toggleable Real-World Tonnage Equivalent */}
+        <div className="arc-hero-card rounded-[26px] p-4 space-y-2.5">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-[10px] font-mono uppercase opacity-75 flex items-center justify-center gap-1">
+                <TrendingUp className="w-3 h-3" /> Tonnage
+              </div>
+              <div className="font-mono font-bold text-lg mt-0.5 tabular-nums">
+                {displayTonnage.toLocaleString()}
+                <span className="text-[11px] ml-0.5">{unit}</span>
+              </div>
             </div>
-            <div className="font-mono font-bold text-lg mt-0.5 tabular-nums">
-              {displayTonnage.toLocaleString()}
-              <span className="text-[11px] ml-0.5">{unit}</span>
+            <div className="border-x border-ink-dark/15">
+              <div className="text-[10px] font-mono uppercase opacity-75 flex items-center justify-center gap-1">
+                <Clock className="w-3 h-3" /> Duration
+              </div>
+              <div className="font-mono font-bold text-lg mt-0.5 tabular-nums">{session.durationMinutes}m</div>
+            </div>
+            <div>
+              <div className="text-[10px] font-mono uppercase opacity-75 flex items-center justify-center gap-1">
+                <Layers className="w-3 h-3" /> Sets
+              </div>
+              <div className="font-mono font-bold text-lg mt-0.5 tabular-nums">{session.totalHardSets}</div>
             </div>
           </div>
-          <div className="border-x border-ink-dark/15">
-            <div className="text-[10px] font-mono uppercase opacity-75 flex items-center justify-center gap-1">
-              <Clock className="w-3 h-3" /> Duration
-            </div>
-            <div className="font-mono font-bold text-lg mt-0.5 tabular-nums">{session.durationMinutes}m</div>
-          </div>
-          <div>
-            <div className="text-[10px] font-mono uppercase opacity-75 flex items-center justify-center gap-1">
-              <Layers className="w-3 h-3" /> Sets
-            </div>
-            <div className="font-mono font-bold text-lg mt-0.5 tabular-nums">{session.totalHardSets}</div>
-          </div>
+
+          {session.totalVolumeKg > 0 && (
+            <button
+              type="button"
+              onClick={() => setEquivIdx((i) => i + 1)}
+              className="w-full pt-2 border-t border-ink-dark/15 text-center text-[11px] font-mono font-medium opacity-80 hover:opacity-100 transition"
+              title="Tap to cycle real-world weight equivalents"
+            >
+              {currentEquivalent} <span className="opacity-60">· tap to switch</span>
+            </button>
+          )}
         </div>
 
         {/* Secondary Metrics: PRs + Active Streak */}
@@ -236,14 +286,27 @@ export const SessionCompleteOverlay: React.FC = () => {
           </div>
         )}
 
-        {/* Primary Done CTA */}
-        <button
-          onClick={handleDone}
-          data-testid="celebration-done-btn"
-          className="w-full min-h-[54px] rounded-2xl bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-base flex items-center justify-center gap-2 shadow-mint-glow active:scale-[0.98] transition"
-        >
-          <Check className="w-5 h-5 stroke-[2.6]" /> Done
-        </button>
+        {/* Action Buttons: Save 9:16 Poster Card + Done */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={savingPoster}
+            onClick={handleSavePoster}
+            data-testid="save-poster-btn"
+            className="min-h-[54px] rounded-2xl arc-panel border border-asgard-gold/45 text-asgard-gold font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
+          >
+            <Download className="w-4 h-4" />
+            {savingPoster ? 'Rendering…' : 'Save Card'}
+          </button>
+
+          <button
+            onClick={handleDone}
+            data-testid="celebration-done-btn"
+            className="min-h-[54px] rounded-2xl bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-base flex items-center justify-center gap-2 shadow-mint-glow active:scale-[0.98] transition"
+          >
+            <Check className="w-5 h-5 stroke-[2.6]" /> Done
+          </button>
+        </div>
       </div>
     </div>
   );
