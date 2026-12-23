@@ -15,7 +15,16 @@ import { ProfilePage } from './pages/ProfilePage';
 import { PlatesPage } from './pages/PlatesPage';
 
 const ViewRouter: React.FC = () => {
-  const { ready, needsOnboarding, completeOnboarding, handleImportJSON, activeTab, secondaryView } = useApp();
+  const {
+    ready,
+    needsOnboarding,
+    completeOnboarding,
+    handleImportJSON,
+    handleSignInWithGoogle,
+    authBusy,
+    activeTab,
+    secondaryView,
+  } = useApp();
 
   if (!ready) {
     return (
@@ -27,7 +36,14 @@ const ViewRouter: React.FC = () => {
   }
 
   if (needsOnboarding) {
-    return <OnboardingModal onComplete={completeOnboarding} onImportBackup={handleImportJSON} />;
+    return (
+      <OnboardingModal
+        onComplete={completeOnboarding}
+        onImportBackup={handleImportJSON}
+        onGoogleSignIn={handleSignInWithGoogle}
+        authBusy={authBusy}
+      />
+    );
   }
 
   const renderContent = () => {

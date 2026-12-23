@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import {
   SyncConflict,
   SyncEntity,
@@ -7,12 +8,7 @@ import {
 } from '../types';
 import { generateUUID, getDB } from '../db/database';
 import { appendSyncLog, getAllTablesForExport, restoreFromTableBundle } from '../db/repository';
-import {
-  getSupabaseClient,
-  getSupabaseConfig,
-  isSupabaseConfigured,
-  SupabaseConfig,
-} from './supabaseClient';
+import { supabase } from './supabaseClient';
 
 const REMOTE_TABLE = 'arc616_records';
 
@@ -27,59 +23,75 @@ interface SupabaseRecordRow {
 
 export interface PingResult {
   reachable: boolean;
-  configured: boolean;
+  authenticated: boolean;
   latencyMs?: number;
   message: string;
 }
 
+export async function signInWithGoogle() {
+  return supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${window.location.origin}/ARC616/`,
+    },
+  });
+}
+
+export async function signOutGoogle() {
+  return supabase.auth.signOut();
+}
+
+export async function getCurrentAuthUser(): Promise<User | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Verifies real connectivity (never trusting navigator.onLine alone).
- * When Supabase is configured, verifies table reachability on public.arc616_records.
+ * When signed in via Google OAuth, checks reachability of the user's cloud records.
  */
-export async function verifyConnectivity(overrideCfg?: SupabaseConfig): Promise<PingResult> {
-  const cfg = overrideCfg || getSupabaseConfig();
-  const configured = isSupabaseConfigured(cfg);
-
+export async function verifyConnectivity(): Promise<PingResult> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { reachable: false, configured, message: 'Offline — saving locally to IndexedDB' };
+    return { reachable: false, authenticated: false, message: 'Offline — saved locally' };
   }
 
   const start = performance.now();
+  const user = await getCurrentAuthUser();
 
-  if (configured) {
-    const client = getSupabaseClient(cfg);
-    if (!client) {
-      return { reachable: false, configured: false, message: 'Invalid Supabase configuration' };
-    }
+  if (user) {
     try {
-      const { error } = await client
+      const { error } = await supabase
         .from(REMOTE_TABLE)
         .select('record_id', { count: 'exact', head: true })
-        .eq('user_id', cfg.syncProfileId);
+        .eq('user_id', user.id);
 
       if (error) {
         return {
           reachable: false,
-          configured: true,
-          message: `Supabase error: ${error.message}`,
+          authenticated: true,
+          message: 'Cloud sync temporarily unavailable',
         };
       }
       return {
         reachable: true,
-        configured: true,
+        authenticated: true,
         latencyMs: Math.round(performance.now() - start),
-        message: 'Connected to Supabase cloud vault',
+        message: 'Connected',
       };
-    } catch (err) {
+    } catch {
       return {
         reachable: false,
-        configured: true,
-        message: err instanceof Error ? err.message : 'Supabase endpoint unreachable',
+        authenticated: true,
+        message: 'Offline — saved locally',
       };
     }
   }
 
-  // Not configured yet: verify local origin reachability
+  // Signed out: verify local origin reachability cleanly
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3500);
@@ -91,34 +103,13 @@ export async function verifyConnectivity(overrideCfg?: SupabaseConfig): Promise<
     clearTimeout(timeout);
     return {
       reachable: res.ok,
-      configured: false,
+      authenticated: false,
       latencyMs: Math.round(performance.now() - start),
-      message: 'Online (local vault only — add Supabase credentials to enable cloud sync)',
+      message: 'Local mode — sign in with Google in Profile to sync across devices',
     };
   } catch {
-    return { reachable: false, configured: false, message: 'Offline (local IndexedDB active)' };
+    return { reachable: false, authenticated: false, message: 'Offline — saved locally' };
   }
-}
-
-export async function testSupabaseConnection(
-  overrideCfg?: SupabaseConfig
-): Promise<{ ok: boolean; latencyMs?: number; message: string }> {
-  const cfg = overrideCfg || getSupabaseConfig();
-  if (!isSupabaseConfigured(cfg)) {
-    return {
-      ok: false,
-      message: 'Enter a valid Supabase Project URL, Publishable/Anon Key, and Sync Profile ID.',
-    };
-  }
-
-  const ping = await verifyConnectivity(cfg);
-  return {
-    ok: ping.reachable,
-    latencyMs: ping.latencyMs,
-    message: ping.reachable
-      ? `Connected to public.arc616_records (${ping.latencyMs ?? 0} ms)`
-      : ping.message,
-  };
 }
 
 export interface SyncRunResult {
@@ -129,46 +120,35 @@ export interface SyncRunResult {
   message: string;
 }
 
+/**
+ * Silent background sync for the signed-in Google user (scoped by session.user.id).
+ * Never blocks UI; commits remain local-first in IndexedDB.
+ */
 export async function runCloudSync(): Promise<SyncRunResult> {
   const db = await getDB();
-  const cfg = getSupabaseConfig();
+  const user = await getCurrentAuthUser();
+
+  if (!user) {
+    return {
+      status: typeof navigator !== 'undefined' && navigator.onLine ? 'ONLINE' : 'OFFLINE (LOCAL)',
+      pushed: 0,
+      pulled: 0,
+      conflicts: [],
+      message: 'Local device storage active',
+    };
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      status: 'OFFLINE (LOCAL)',
+      pushed: 0,
+      pulled: 0,
+      conflicts: await db.getAll('sync_conflicts'),
+      message: 'Offline — changes queued locally',
+    };
+  }
+
   const queue = await db.getAll('sync_queue');
-
-  const ping = await verifyConnectivity(cfg);
-  if (!ping.reachable) {
-    return {
-      status: ping.configured && navigator.onLine ? 'SYNC ERROR' : 'OFFLINE (LOCAL)',
-      pushed: 0,
-      pulled: 0,
-      conflicts: await db.getAll('sync_conflicts'),
-      message: ping.message,
-    };
-  }
-
-  if (!ping.configured) {
-    return {
-      status: 'ONLINE',
-      pushed: 0,
-      pulled: 0,
-      conflicts: await db.getAll('sync_conflicts'),
-      message:
-        queue.length > 0
-          ? `${queue.length} local change(s) queued. Add Supabase credentials to sync.`
-          : 'Online — local vault active (configure Supabase for cloud sync).',
-    };
-  }
-
-  const client = getSupabaseClient(cfg);
-  if (!client) {
-    return {
-      status: 'SYNC ERROR',
-      pushed: 0,
-      pulled: 0,
-      conflicts: await db.getAll('sync_conflicts'),
-      message: 'Could not initialize Supabase client.',
-    };
-  }
-
   const now = Date.now();
   const readyItems = queue.filter((q) => !q.nextRetryAt || new Date(q.nextRetryAt).getTime() <= now);
 
@@ -177,13 +157,13 @@ export async function runCloudSync(): Promise<SyncRunResult> {
   const newConflicts: SyncConflict[] = [];
 
   try {
-    // 1. PUSH queued offline mutations with version-based conflict protection
+    // 1. PUSH queued offline mutations with version-based conflict detection
     if (readyItems.length > 0) {
       const recordIds = Array.from(new Set(readyItems.map((q) => q.recordId)));
-      const { data: existingRemoteRows, error: fetchErr } = await client
+      const { data: existingRemoteRows, error: fetchErr } = await supabase
         .from(REMOTE_TABLE)
         .select('store_name, record_id, payload, updated_at, deleted')
-        .eq('user_id', cfg.syncProfileId)
+        .eq('user_id', user.id)
         .in('record_id', recordIds);
 
       if (fetchErr) {
@@ -228,7 +208,7 @@ export async function runCloudSync(): Promise<SyncRunResult> {
         }
 
         rowsToUpsert.push({
-          user_id: cfg.syncProfileId,
+          user_id: user.id,
           store_name: item.table,
           record_id: item.recordId,
           payload: item.payload,
@@ -239,7 +219,7 @@ export async function runCloudSync(): Promise<SyncRunResult> {
       }
 
       if (rowsToUpsert.length > 0) {
-        const { error: upsertErr } = await client
+        const { error: upsertErr } = await supabase
           .from(REMOTE_TABLE)
           .upsert(rowsToUpsert, { onConflict: 'user_id,store_name,record_id' });
 
@@ -255,13 +235,14 @@ export async function runCloudSync(): Promise<SyncRunResult> {
     }
 
     // 2. INCREMENTAL PULL of newer remote records since last sync
-    const lastSyncMeta = await db.get('app_meta', 'lastSyncedAt');
+    const lastSyncKey = `lastSyncedAt:${user.id}`;
+    const lastSyncMeta = await db.get('app_meta', lastSyncKey);
     const lastSyncIso = lastSyncMeta?.value || '1970-01-01T00:00:00.000Z';
 
-    const { data: pulledRows, error: pullErr } = await client
+    const { data: pulledRows, error: pullErr } = await supabase
       .from(REMOTE_TABLE)
       .select('store_name, record_id, payload, updated_at, deleted')
-      .eq('user_id', cfg.syncProfileId)
+      .eq('user_id', user.id)
       .gt('updated_at', lastSyncIso);
 
     if (pullErr) {
@@ -286,6 +267,7 @@ export async function runCloudSync(): Promise<SyncRunResult> {
     }
 
     const nowIso = new Date().toISOString();
+    await db.put('app_meta', { key: lastSyncKey, value: nowIso });
     await db.put('app_meta', { key: 'lastSyncedAt', value: nowIso });
 
     if (pushed > 0 || pulled > 0 || newConflicts.length > 0) {
@@ -298,8 +280,8 @@ export async function runCloudSync(): Promise<SyncRunResult> {
         status: newConflicts.length > 0 ? 'partial' : 'success',
         message:
           newConflicts.length > 0
-            ? `Pushed ${pushed}, pulled ${pulled}; ${newConflicts.length} conflict(s) flagged.`
-            : `Synced with Supabase (${pushed} pushed, ${pulled} pulled).`,
+            ? `Synced with ${newConflicts.length} conflict(s).`
+            : `Synced (${pushed} pushed, ${pulled} pulled).`,
       });
     }
 
@@ -308,15 +290,10 @@ export async function runCloudSync(): Promise<SyncRunResult> {
       pushed,
       pulled,
       conflicts: await db.getAll('sync_conflicts'),
-      message:
-        newConflicts.length > 0
-          ? `${newConflicts.length} conflict(s) detected — review newer cloud version.`
-          : pushed > 0 || pulled > 0
-          ? `Synced with Supabase (${pushed} pushed, ${pulled} pulled).`
-          : 'All records synced with Supabase.',
+      message: 'Synced',
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unknown Supabase sync error';
+    const msg = err instanceof Error ? err.message : 'Sync paused — retrying automatically';
 
     // Exponential backoff on failed queue items (capped at 5 minutes)
     for (const item of readyItems) {
@@ -346,7 +323,7 @@ export async function runCloudSync(): Promise<SyncRunResult> {
       pushed: 0,
       pulled: 0,
       conflicts: await db.getAll('sync_conflicts'),
-      message: msg,
+      message: 'Sync paused — retrying automatically',
     };
   }
 }
@@ -381,28 +358,19 @@ export async function resolveConflict(
 }
 
 /**
- * Full cloud restore for a Sync Profile ID on a new phone or cleared browser.
+ * Full automatic cloud restore on sign-in for the authenticated Google user.
  */
 export async function restoreAllFromCloud(): Promise<{ ok: boolean; count: number; message: string }> {
-  const cfg = getSupabaseConfig();
-  if (!isSupabaseConfigured(cfg)) {
-    return {
-      ok: false,
-      count: 0,
-      message: 'Configure your Supabase URL, Publishable/Anon Key, and Sync Profile ID first.',
-    };
-  }
-
-  const client = getSupabaseClient(cfg);
-  if (!client) {
-    return { ok: false, count: 0, message: 'Unable to initialize Supabase client.' };
+  const user = await getCurrentAuthUser();
+  if (!user) {
+    return { ok: false, count: 0, message: 'Sign in with Google to restore cloud data.' };
   }
 
   try {
-    const { data, error } = await client
+    const { data, error } = await supabase
       .from(REMOTE_TABLE)
       .select('store_name, record_id, payload, updated_at, deleted')
-      .eq('user_id', cfg.syncProfileId);
+      .eq('user_id', user.id);
 
     if (error) {
       throw new Error(error.message);
@@ -426,6 +394,7 @@ export async function restoreAllFromCloud(): Promise<{ ok: boolean; count: numbe
     const restored = await restoreFromTableBundle(grouped, false);
     const db = await getDB();
     const nowIso = new Date().toISOString();
+    await db.put('app_meta', { key: `lastSyncedAt:${user.id}`, value: nowIso });
     await db.put('app_meta', { key: 'lastSyncedAt', value: nowIso });
 
     await appendSyncLog({
@@ -435,22 +404,19 @@ export async function restoreAllFromCloud(): Promise<{ ok: boolean; count: numbe
       recordsPulled: restored,
       conflictsDetected: 0,
       status: 'success',
-      message: `Restored ${restored} record(s) from Supabase.`,
+      message: `Restored ${restored} record(s) from cloud.`,
     });
 
     return {
       ok: true,
       count: restored,
-      message:
-        rows.length === 0
-          ? 'Connected cleanly — no cloud records found yet for this Sync Profile ID.'
-          : `Restored ${restored} record(s) from Supabase.`,
+      message: restored > 0 ? `Restored ${restored} records` : 'Account connected',
     };
   } catch (err) {
     return {
       ok: false,
       count: 0,
-      message: err instanceof Error ? err.message : 'Cloud restore failed',
+      message: err instanceof Error ? err.message : 'Cloud restore paused',
     };
   }
 }
@@ -562,7 +528,7 @@ export async function importJSONBackup(fileText: string): Promise<{ ok: boolean;
       return { ok: false, count: 0, message: 'File is not a valid ARC 616 JSON backup.' };
     }
     const count = await restoreFromTableBundle(parsed.tables, false);
-    return { ok: true, count, message: `Imported ${count} records into local IndexedDB.` };
+    return { ok: true, count, message: `Imported ${count} records into local storage.` };
   } catch (err) {
     return { ok: false, count: 0, message: err instanceof Error ? err.message : 'JSON parse error' };
   }

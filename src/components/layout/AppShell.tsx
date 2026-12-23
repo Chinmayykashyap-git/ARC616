@@ -14,7 +14,6 @@ import {
   Plus,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { SyncDrawer } from './SyncDrawer';
 import { MoreDrawer } from './MoreDrawer';
 import { StickyRestTimer } from './StickyRestTimer';
 
@@ -22,7 +21,7 @@ const SECONDARY_TITLES: Record<string, string> = {
   anatomy: 'Anatomy Map',
   armoury: 'Exercise Armoury',
   recovery: 'Recovery & Readiness',
-  profile: 'Profile & Sync',
+  profile: 'Profile',
   plates: 'Plate Calculator',
 };
 
@@ -32,10 +31,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setActiveTab,
     secondaryView,
     setSecondaryView,
+    authUser,
     syncStatus,
     syncQueue,
-    syncConflicts,
-    setSyncDrawerOpen,
+    triggerSync,
     activeWorkout,
     focusMode,
     toast,
@@ -43,20 +42,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const hideChrome = focusMode && Boolean(activeWorkout) && activeTab === 'train' && !secondaryView;
   const isHomeRoot = activeTab === 'home' && !secondaryView;
-  const unsyncedCount = syncQueue.length + syncConflicts.length;
+  const unsyncedCount = authUser ? syncQueue.length : 0;
 
   const syncPillConfig = (() => {
+    if (!authUser) {
+      return { icon: <CloudOff className="w-3.5 h-3.5 text-[#838D96]" />, label: 'Local' };
+    }
     switch (syncStatus) {
       case 'SYNCING':
         return { icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9CC8BA]" />, label: 'Syncing' };
       case 'SYNCED':
         return { icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#9CC8BA]" />, label: 'Synced' };
       case 'SYNC ERROR':
-        return { icon: <AlertTriangle className="w-3.5 h-3.5 text-[#D95F5F]" />, label: 'Error' };
+        return { icon: <AlertTriangle className="w-3.5 h-3.5 text-[#D95F5F]" />, label: 'Retry' };
       case 'ONLINE':
         return { icon: <Cloud className="w-3.5 h-3.5 text-[#9CC8BA]" />, label: 'Online' };
       default:
-        return { icon: <CloudOff className="w-3.5 h-3.5 text-[#838D96]" />, label: 'Local' };
+        return { icon: <CloudOff className="w-3.5 h-3.5 text-[#838D96]" />, label: 'Offline' };
     }
   })();
 
@@ -88,7 +90,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </div>
 
             <button
-              onClick={() => setSyncDrawerOpen(true)}
+              onClick={() => (authUser ? triggerSync() : setSecondaryView('profile'))}
               data-testid="sync-pill"
               className="min-h-[34px] px-3 py-1 rounded-full bg-[#14181B] border border-[#1E2328] text-xs font-medium text-[#838D96] flex items-center gap-1.5 shrink-0 active:scale-[0.98] transition-transform duration-100 ease-out"
             >
@@ -203,7 +205,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </nav>
       )}
 
-      <SyncDrawer />
       <MoreDrawer />
     </div>
   );

@@ -2,16 +2,11 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
-  Check,
   CheckCircle2,
-  CloudDownload,
-  Copy,
-  Database,
   Download,
   ExternalLink,
-  PlugZap,
+  LogOut,
   Plus,
-  RefreshCw,
   RotateCcw,
   Save,
   Scale,
@@ -34,14 +29,31 @@ import {
   getBodyProfile,
   toDisplayWeight,
 } from '../services/calculations';
-import {
-  formatRelativeSyncTime,
-  getSupabaseConfig,
-  saveSupabaseConfig,
-} from '../services/supabaseClient';
+import { formatRelativeSyncTime } from '../services/supabaseClient';
 import { deriveInitials } from '../data/seedProfile';
 import { generateUUID } from '../db/database';
 import { ActivityLevel } from '../types';
+
+const GoogleMark: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+    <path
+      fill="#EA4335"
+      d="M12 5.04c1.62 0 3.07.56 4.21 1.64l3.15-3.15C17.45 1.72 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.87 6.16-4.87z"
+    />
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.84 14.09A6.97 6.97 0 0 1 5.47 12c0-.73.13-1.43.37-2.09L2.18 7.07A10.97 10.97 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l3.66-2.84z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.7-2.87c-.99.67-2.26 1.07-3.58 1.07-2.86 0-5.29-2.27-6.16-4.87l-3.66 2.84C3.99 20.53 7.7 23 12 23z"
+    />
+  </svg>
+);
 
 export const ProfilePage: React.FC = () => {
   const {
@@ -57,12 +69,12 @@ export const ProfilePage: React.FC = () => {
     resetApp,
     isStandalonePWA,
     setShowInstallPrompt,
+    authUser,
+    authBusy,
+    handleSignInWithGoogle,
+    handleSignOut,
     syncStatus,
     lastSyncedAt,
-    syncQueue,
-    triggerSync,
-    handleTestSupabase,
-    handleRestoreFromCloud,
     handleExportJSON,
     handleImportJSON,
     showToast,
@@ -110,59 +122,6 @@ export const ProfilePage: React.FC = () => {
   const [confirmReset, setConfirmReset] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
-
-  // Inline Supabase Cloud Sync state
-  const initialSupa = useMemo(() => getSupabaseConfig(), []);
-  const [sbUrl, setSbUrl] = useState(initialSupa.supabaseUrl);
-  const [sbKey, setSbKey] = useState(initialSupa.supabaseAnonKey);
-  const [sbProfileId, setSbProfileId] = useState(initialSupa.syncProfileId);
-  const [sbBusy, setSbBusy] = useState(false);
-  const [sbCopied, setSbCopied] = useState(false);
-  const [sbFeedback, setSbFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const persistSupa = () =>
-    saveSupabaseConfig({
-      supabaseUrl: sbUrl,
-      supabaseAnonKey: sbKey,
-      syncProfileId: sbProfileId,
-    });
-
-  const copySyncId = async () => {
-    try {
-      await navigator.clipboard.writeText(sbProfileId);
-      setSbCopied(true);
-      showToast('Sync Profile ID copied');
-      setTimeout(() => setSbCopied(false), 1800);
-    } catch {
-      showToast('Select and copy manually');
-    }
-  };
-
-  const runTestConn = async () => {
-    setSbBusy(true);
-    setSbFeedback(null);
-    const saved = persistSupa();
-    const res = await handleTestSupabase(saved);
-    setSbFeedback({ ok: res.ok, text: res.message });
-    setSbBusy(false);
-  };
-
-  const runSyncNow = async () => {
-    setSbBusy(true);
-    setSbFeedback(null);
-    persistSupa();
-    await triggerSync();
-    setSbBusy(false);
-  };
-
-  const runRestoreCloud = async () => {
-    setSbBusy(true);
-    setSbFeedback(null);
-    persistSupa();
-    const res = await handleRestoreFromCloud();
-    setSbFeedback({ ok: res.ok, text: res.message });
-    setSbBusy(false);
-  };
 
   const onBackupImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -363,128 +322,74 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Inline Supabase Cloud Sync Section (#14181B) */}
-      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+      {/* Clean Google Account & Invisible Sync Card (#14181B) */}
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96] flex items-center gap-1.5">
-              <Database className="w-3.5 h-3.5 text-[#9CC8BA]" /> SUPABASE CLOUD SYNC
-            </div>
-            <div className="text-xs text-[#838D96] mt-1 tabular-nums">
-              Status:{' '}
-              <span className={syncStatus === 'SYNC ERROR' ? 'text-[#D95F5F]' : 'text-[#9CC8BA]'}>
-                {syncStatus === 'SYNCED'
-                  ? `Synced (${formatRelativeSyncTime(lastSyncedAt)})`
-                  : `${syncStatus}${lastSyncedAt ? ` · ${formatRelativeSyncTime(lastSyncedAt)}` : ''}`}
-              </span>
+            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">ACCOUNT</div>
+            <div className="text-base font-semibold text-white mt-0.5">
+              {authUser ? authUser.email || 'Google Account Connected' : 'Sign in to sync across devices'}
             </div>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[11px] text-[#838D96] tabular-nums">
-            {syncQueue.length} queued
-          </span>
+          {authUser && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#1E2328] text-[11px] font-medium text-[#9CC8BA] shrink-0">
+              <CheckCircle2 className="w-3 h-3" />
+              {syncStatus === 'SYNCING'
+                ? 'Syncing'
+                : syncStatus === 'OFFLINE (LOCAL)'
+                ? 'Offline'
+                : lastSyncedAt
+                ? `Synced (${formatRelativeSyncTime(lastSyncedAt)})`
+                : 'Synced'}
+            </span>
+          )}
         </div>
 
-        <div className="space-y-2.5">
-          <label className="block space-y-1">
-            <span className="text-[11px] text-[#838D96]">Supabase Project URL</span>
-            <input
-              type="url"
-              value={sbUrl}
-              onChange={(e) => setSbUrl(e.target.value)}
-              placeholder="https://your-project.supabase.co"
-              className="w-full min-h-[42px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white focus:outline-none focus:border-[#9CC8BA]"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-[11px] text-[#838D96]">Publishable / Anon Key</span>
-            <input
-              type="password"
-              value={sbKey}
-              onChange={(e) => setSbKey(e.target.value)}
-              placeholder="sb_publishable_..."
-              className="w-full min-h-[42px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white focus:outline-none focus:border-[#9CC8BA]"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-[11px] text-[#838D96]">Sync Profile ID</span>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={sbProfileId}
-                onChange={(e) => setSbProfileId(e.target.value)}
-                className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white tabular-nums focus:outline-none focus:border-[#9CC8BA]"
-              />
-              <button
-                type="button"
-                onClick={copySyncId}
-                className="min-h-[42px] px-3 rounded-xl bg-[#1E2328] text-xs font-medium text-[#9CC8BA] flex items-center gap-1 shrink-0 active:scale-[0.98]"
-              >
-                {sbCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {sbCopied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 pt-0.5">
-          <button
-            type="button"
-            disabled={sbBusy}
-            onClick={runTestConn}
-            className="min-h-[42px] rounded-xl bg-[#1E2328] text-white text-xs font-medium flex items-center justify-center gap-1 active:scale-[0.98] disabled:opacity-50"
-          >
-            <PlugZap className="w-3.5 h-3.5 text-[#9CC8BA]" /> Test
-          </button>
-          <button
-            type="button"
-            disabled={sbBusy || syncStatus === 'SYNCING'}
-            onClick={runSyncNow}
-            className="min-h-[42px] rounded-xl bg-[#1E2328] border border-[#9CC8BA]/30 text-[#9CC8BA] text-xs font-semibold flex items-center justify-center gap-1 active:scale-[0.98] disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'SYNCING' ? 'animate-spin' : ''}`} /> Sync Now
-          </button>
-          <button
-            type="button"
-            disabled={sbBusy}
-            onClick={runRestoreCloud}
-            className="min-h-[42px] rounded-xl bg-[#1E2328] text-white text-xs font-medium flex items-center justify-center gap-1 active:scale-[0.98] disabled:opacity-50"
-          >
-            <CloudDownload className="w-3.5 h-3.5 text-[#9CC8BA]" /> Restore
-          </button>
-        </div>
-
-        {sbFeedback && (
-          <div
-            className={`rounded-xl p-2.5 text-xs flex items-center gap-2 border ${
-              sbFeedback.ok
-                ? 'bg-[#0B0D0F] border-[#9CC8BA]/35 text-[#9CC8BA]'
-                : 'bg-[#1B1415] border-[#D95F5F]/40 text-[#D95F5F]'
-            }`}
-          >
-            {sbFeedback.ok ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-            )}
-            <span>{sbFeedback.text}</span>
+        {authUser ? (
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.05]">
+            <p className="text-xs text-[#838D96]">
+              Automatic background backup is active for your workouts, check-ins, and reviews.
+            </p>
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={handleSignOut}
+              className="min-h-[38px] px-3 rounded-xl bg-[#1E2328] text-xs font-medium text-[#838D96] hover:text-white flex items-center gap-1.5 shrink-0 active:scale-[0.98] disabled:opacity-50"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Sign out
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <p className="text-xs text-[#838D96] leading-relaxed">
+              Your logs stay offline-first on this device. Sign in with Google once to back up and restore silently across phones.
+            </p>
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={handleSignInWithGoogle}
+              data-testid="google-signin-btn"
+              className="w-full min-h-[46px] rounded-xl bg-[#1E2328] border border-white/[0.08] text-sm font-medium text-white flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform duration-100 ease-out disabled:opacity-50"
+            >
+              <GoogleMark />
+              {authBusy ? 'Connecting…' : 'Sign in with Google'}
+            </button>
           </div>
         )}
 
-        {/* Fallback: Backup & JSON Export / Import */}
-        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#1E2328]">
+        {/* Local File Backup (Offline JSON Export / Import) */}
+        <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-white/[0.05]">
           <button
             type="button"
             onClick={handleExportJSON}
-            className="min-h-[42px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
+            className="min-h-[40px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
           >
-            <Download className="w-3.5 h-3.5 text-[#9CC8BA]" /> Backup & Export JSON
+            <Download className="w-3.5 h-3.5 text-[#9CC8BA]" /> Export JSON
           </button>
           <button
             type="button"
             onClick={() => backupFileRef.current?.click()}
-            className="min-h-[42px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
+            className="min-h-[40px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
           >
             <Upload className="w-3.5 h-3.5 text-[#9CC8BA]" /> Import JSON
           </button>

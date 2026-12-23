@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
   ActiveWorkoutExercise,
   ActiveWorkoutState,
@@ -40,15 +41,17 @@ import { generateUUID, getDB } from '../db/database';
 import {
   exportCSVBackup,
   exportJSONBackup,
+  getCurrentAuthUser,
   importJSONBackup,
   registerBackgroundSyncIfSupported,
   resolveConflict,
   restoreAllFromCloud,
   runCloudSync,
-  testSupabaseConnection,
+  signInWithGoogle,
+  signOutGoogle,
   verifyConnectivity,
 } from '../services/syncEngine';
-import { SupabaseConfig } from '../services/supabaseClient';
+import { supabase } from '../services/supabaseClient';
 import { calculateEstimated1RM, computeActiveStreak } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { seedSampleTwoCycles } from '../data/demoHistory';
@@ -101,10 +104,14 @@ interface AppContextValue {
   setSecondaryView: (view: SecondaryView) => void;
   moreOpen: boolean;
   setMoreOpen: (open: boolean) => void;
-  syncDrawerOpen: boolean;
-  setSyncDrawerOpen: (open: boolean) => void;
   focusMode: boolean;
   setFocusMode: (enabled: boolean) => void;
+
+  // Google Auth (Silent Cloud Sync)
+  authUser: User | null;
+  authBusy: boolean;
+  handleSignInWithGoogle: () => Promise<void>;
+  handleSignOut: () => Promise<void>;
 
   // PWA Install Prompt
   isStandalonePWA: boolean;
@@ -122,7 +129,6 @@ interface AppContextValue {
   lastSyncedAt: string | null;
   syncMessage: string;
   triggerSync: () => Promise<void>;
-  handleTestSupabase: (cfg?: SupabaseConfig) => Promise<{ ok: boolean; latencyMs?: number; message: string }>;
   handleResolveConflict: (conflict: SyncConflict, choice: 'keep_local' | 'keep_remote') => Promise<void>;
   handleRestoreFromCloud: () => Promise<{ ok: boolean; message: string }>;
   handleExportJSON: () => Promise<void>;
@@ -225,8 +231,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeTab, setActiveTabState] = useState<NavTab>('home');
   const [secondaryView, setSecondaryView] = useState<SecondaryView>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
 
   const [isStandalonePWA, setIsStandalonePWA] = useState<boolean>(() => isRunningStandalone());
   const [deferredInstallEvent, setDeferredInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -308,34 +315,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSyncLog(logs.sort((a, b) => b.syncedAt.localeCompare(a.syncedAt)).slice(0, 40));
         if (meta?.value) setLastSyncedAt(meta.value);
       }
-      if (result.pushed > 0 || result.pulled > 0) {
-        showToast(result.message);
-      }
     } finally {
       isSyncingRef.current = false;
     }
-  }, [reloadAll, showToast]);
+  }, [reloadAll]);
 
   useEffect(() => {
     let mounted = true;
     reloadAll().then(async () => {
       if (!mounted) return;
+      const user = await getCurrentAuthUser();
+      if (!mounted) return;
+      setAuthUser(user);
       const ping = await verifyConnectivity();
       if (!mounted) return;
       if (!ping.reachable) {
-        setSyncStatus(ping.configured && navigator.onLine ? 'SYNC ERROR' : 'OFFLINE (LOCAL)');
+        setSyncStatus('OFFLINE (LOCAL)');
         setSyncMessage(ping.message);
-      } else if (ping.configured) {
+      } else if (ping.authenticated) {
         await triggerSync();
       } else {
         setSyncStatus('ONLINE');
         setSyncMessage(ping.message);
       }
     });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (!mounted) return;
+      const nextUser = session?.user ?? null;
+      setAuthUser(nextUser);
+
+      if (nextUser && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        if (event === 'SIGNED_IN') {
+          const restored = await restoreAllFromCloud();
+          if (mounted) {
+            await reloadAll();
+            if (restored.ok && restored.count > 0) {
+              showToast(`Signed in · restored ${restored.count} records`);
+            }
+          }
+        }
+        if (mounted) {
+          await triggerSync();
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setSyncStatus(navigator.onLine ? 'ONLINE' : 'OFFLINE (LOCAL)');
+        setSyncMessage('Signed out — local storage active');
+      }
+    });
+
     return () => {
       mounted = false;
+      authSub.subscription.unsubscribe();
     };
-  }, [reloadAll, triggerSync]);
+  }, [reloadAll, showToast, triggerSync]);
 
   useEffect(() => {
     const onOnline = () => triggerSync();
@@ -903,9 +936,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [reloadAll, showToast, triggerSync]
   );
 
-  const handleTestSupabase = useCallback(async (cfg?: SupabaseConfig) => {
-    return testSupabaseConnection(cfg);
-  }, []);
+  const handleSignInWithGoogle = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) {
+        showToast(error.message || 'Could not start Google sign-in');
+      }
+    } catch {
+      showToast('Could not connect to Google sign-in');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      await signOutGoogle();
+      setAuthUser(null);
+      showToast('Signed out — local data kept safely on device');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
 
   const handleRestoreFromCloud = useCallback(async () => {
     const res = await restoreAllFromCloud();
@@ -968,10 +1022,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSecondaryView,
     moreOpen,
     setMoreOpen,
-    syncDrawerOpen,
-    setSyncDrawerOpen,
     focusMode,
     setFocusMode,
+    authUser,
+    authBusy,
+    handleSignInWithGoogle,
+    handleSignOut,
     isStandalonePWA,
     canNativeInstall: Boolean(deferredInstallEvent),
     showInstallPrompt,
@@ -983,7 +1039,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastSyncedAt,
     syncMessage,
     triggerSync: () => triggerSync(),
-    handleTestSupabase,
     handleResolveConflict,
     handleRestoreFromCloud,
     handleExportJSON,

@@ -51,10 +51,10 @@ export const HomePage: React.FC = () => {
     latestWeightKg,
     latestRecovery,
     activeWorkout,
+    authUser,
     syncStatus,
     syncQueue,
-    syncConflicts,
-    setSyncDrawerOpen,
+    triggerSync,
     startWorkoutForDay,
     setActiveTab,
     setSecondaryView,
@@ -212,7 +212,7 @@ export const HomePage: React.FC = () => {
   };
 
   const plateau = detectWeightPlateau(bodyMetrics);
-  const unsyncedCount = syncQueue.length + syncConflicts.length;
+  const unsyncedCount = authUser ? syncQueue.length : 0;
 
   const scrollToCheckIn = (field: 'weight' | 'steps' | 'calories') => {
     setCheckInFocus(field);
@@ -253,12 +253,12 @@ export const HomePage: React.FC = () => {
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => setSyncDrawerOpen(true)}
+            onClick={() => (authUser ? triggerSync() : setSecondaryView('profile'))}
             data-testid="sync-pill"
-            aria-label={`Sync status: ${syncStatus}`}
+            aria-label={authUser ? `Account sync status: ${syncStatus}` : 'Open Profile to sign in with Google'}
             className="relative w-9 h-9 rounded-full bg-[#14181B] border border-[#1E2328] flex items-center justify-center text-[#838D96] active:scale-[0.98] transition-transform duration-100 ease-out"
           >
-            {syncStatus === 'OFFLINE (LOCAL)' ? (
+            {!authUser || syncStatus === 'OFFLINE (LOCAL)' ? (
               <CloudOff className="w-4 h-4 text-[#838D96]" strokeWidth={1.75} />
             ) : (
               <Cloud className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
