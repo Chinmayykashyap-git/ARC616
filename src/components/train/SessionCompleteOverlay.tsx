@@ -1,8 +1,13 @@
 import React, { useMemo } from 'react';
 import { Award, Check, Clock, Flame, Layers, Sparkles, TrendingUp } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { getPreviousExerciseDelta, toDisplayWeight } from '../../services/calculations';
+import {
+  getPreviousExerciseDelta,
+  getTrainedMusclesForSession,
+  toDisplayWeight,
+} from '../../services/calculations';
 import { SessionComparisonBadge } from '../comparisons/SessionComparisonBadge';
+import { DailyTargetMuscleCard } from '../diagrams/DailyTargetMuscleCard';
 import { WorkoutSet } from '../../types';
 
 const HEADLINE_POOL = [
@@ -28,12 +33,22 @@ export const SessionCompleteOverlay: React.FC = () => {
     clearCompletedSummary,
     profile,
     routines,
+    exercises,
     sets,
     workouts,
+    latestRecovery,
     activeStreak,
     setActiveTab,
     setSecondaryView,
   } = useApp();
+
+  const trainedMuscles = useMemo(
+    () =>
+      completedSummary
+        ? getTrainedMusclesForSession(completedSummary.savedSets, exercises)
+        : getTrainedMusclesForSession([], exercises),
+    [completedSummary, exercises]
+  );
 
   const groupedByEx = useMemo(() => {
     const map = new Map<string, WorkoutSet[]>();
@@ -152,6 +167,20 @@ export const SessionCompleteOverlay: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Muscles Trained Visual Recap (Actual Completed Working Sets) */}
+        {!trainedMuscles.isRecoveryDay && (
+          <DailyTargetMuscleCard
+            title="Muscles Trained"
+            subtitle="Based on your completed working sets — tap any region"
+            targetSummary={trainedMuscles}
+            exercises={exercises}
+            workouts={workouts}
+            sets={sets}
+            latestRecovery={latestRecovery}
+            setsLabel="Completed"
+          />
+        )}
 
         {/* PR Breakdown */}
         {newPRs.length > 0 && (

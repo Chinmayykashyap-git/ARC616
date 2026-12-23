@@ -350,6 +350,136 @@ export const ALL_MUSCLES: MuscleGroup[] = [
   'back',
 ];
 
+export interface DailyMuscleExerciseHit {
+  exerciseId: string;
+  exerciseName: string;
+  role: 'primary' | 'secondary';
+  sets: number;
+}
+
+export interface DailyTargetMuscleSummary {
+  isRecoveryDay: boolean;
+  primary: MuscleGroup[];
+  secondary: MuscleGroup[];
+  setsByMuscle: Partial<Record<MuscleGroup, number>>;
+  exercisesByMuscle: Partial<Record<MuscleGroup, DailyMuscleExerciseHit[]>>;
+}
+
+export function getTargetMusclesForDay(
+  day: RoutineDay | undefined,
+  exerciseLibrary: Exercise[]
+): DailyTargetMuscleSummary {
+  if (!day || day.exercises.length === 0) {
+    return {
+      isRecoveryDay: true,
+      primary: [],
+      secondary: [],
+      setsByMuscle: {},
+      exercisesByMuscle: {},
+    };
+  }
+
+  const exMap = new Map(exerciseLibrary.map((e) => [e.id, e]));
+  const primarySet = new Set<MuscleGroup>();
+  const secondarySet = new Set<MuscleGroup>();
+  const setsByMuscle: Partial<Record<MuscleGroup, number>> = {};
+  const exercisesByMuscle: Partial<Record<MuscleGroup, DailyMuscleExerciseHit[]>> = {};
+
+  const recordHit = (muscle: MuscleGroup, ex: Exercise, role: 'primary' | 'secondary', sets: number) => {
+    setsByMuscle[muscle] = (setsByMuscle[muscle] || 0) + sets;
+    const list = exercisesByMuscle[muscle] || [];
+    const existing = list.find((item) => item.exerciseId === ex.id);
+    if (existing) {
+      existing.sets += sets;
+      if (role === 'primary') existing.role = 'primary';
+    } else {
+      list.push({ exerciseId: ex.id, exerciseName: ex.name, role, sets });
+    }
+    exercisesByMuscle[muscle] = list;
+  };
+
+  for (const cfg of day.exercises) {
+    const ex = exMap.get(cfg.exerciseId);
+    if (!ex) continue;
+    ex.primaryMuscles.forEach((m) => {
+      primarySet.add(m);
+      recordHit(m, ex, 'primary', cfg.targetSets);
+    });
+    ex.secondaryMuscles.forEach((m) => {
+      secondarySet.add(m);
+      recordHit(m, ex, 'secondary', cfg.targetSets);
+    });
+  }
+
+  // Primary takes visual precedence when a muscle is both primary & secondary across exercises
+  primarySet.forEach((m) => secondarySet.delete(m));
+
+  return {
+    isRecoveryDay: false,
+    primary: Array.from(primarySet),
+    secondary: Array.from(secondarySet),
+    setsByMuscle,
+    exercisesByMuscle,
+  };
+}
+
+export function getTrainedMusclesForSession(
+  completedSets: WorkoutSet[],
+  exerciseLibrary: Exercise[]
+): DailyTargetMuscleSummary {
+  const workingSets = completedSets.filter((s) => !s.deleted && s.completed && s.setType !== 'warmup');
+  if (workingSets.length === 0) {
+    return {
+      isRecoveryDay: true,
+      primary: [],
+      secondary: [],
+      setsByMuscle: {},
+      exercisesByMuscle: {},
+    };
+  }
+
+  const exMap = new Map(exerciseLibrary.map((e) => [e.id, e]));
+  const countByExercise = new Map<string, number>();
+  for (const s of workingSets) {
+    countByExercise.set(s.exerciseId, (countByExercise.get(s.exerciseId) || 0) + 1);
+  }
+
+  const primarySet = new Set<MuscleGroup>();
+  const secondarySet = new Set<MuscleGroup>();
+  const setsByMuscle: Partial<Record<MuscleGroup, number>> = {};
+  const exercisesByMuscle: Partial<Record<MuscleGroup, DailyMuscleExerciseHit[]>> = {};
+
+  const recordHit = (muscle: MuscleGroup, ex: Exercise, role: 'primary' | 'secondary', sets: number) => {
+    setsByMuscle[muscle] = (setsByMuscle[muscle] || 0) + sets;
+    const list = exercisesByMuscle[muscle] || [];
+    list.push({ exerciseId: ex.id, exerciseName: ex.name, role, sets });
+    exercisesByMuscle[muscle] = list;
+  };
+
+  for (const [exId, setCount] of countByExercise.entries()) {
+    const ex = exMap.get(exId);
+    if (!ex) continue;
+    ex.primaryMuscles.forEach((m) => {
+      primarySet.add(m);
+      recordHit(m, ex, 'primary', setCount);
+    });
+    ex.secondaryMuscles.forEach((m) => {
+      secondarySet.add(m);
+      recordHit(m, ex, 'secondary', setCount);
+    });
+  }
+
+  primarySet.forEach((m) => secondarySet.delete(m));
+
+  return {
+    isRecoveryDay: false,
+    primary: Array.from(primarySet),
+    secondary: Array.from(secondarySet),
+    setsByMuscle,
+    exercisesByMuscle,
+  };
+}
+
 export function computeMuscleHeatmap(
   mode: HeatmapMode,
   workouts: WorkoutSession[],

@@ -15,12 +15,14 @@ import {
 import { useApp } from '../context/AppContext';
 import { ArcReactorGauge } from '../components/diagrams/ArcReactorGauge';
 import { MicrocycleRing } from '../components/diagrams/MicrocycleRing';
+import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleCard';
 import { DailyCheckInCard } from '../components/home/DailyCheckInCard';
 import {
   detectWeightPlateau,
   getActiveStepTarget,
   getAutoAdjustedCalorieTarget,
   getCutProgressStats,
+  getTargetMusclesForDay,
   toDisplayWeight,
 } from '../services/calculations';
 
@@ -28,7 +30,9 @@ export const HomePage: React.FC = () => {
   const {
     profile,
     routines,
+    exercises,
     workouts,
+    sets,
     personalRecords,
     bodyMetrics,
     latestWeightKg,
@@ -50,6 +54,21 @@ export const HomePage: React.FC = () => {
     () => routines.find((r) => r.dayNumber === profile.currentCycleDay) || routines[0],
     [profile.currentCycleDay, routines]
   );
+
+  const todayTargetMuscles = useMemo(
+    () => getTargetMusclesForDay(todayRoutine, exercises),
+    [exercises, todayRoutine]
+  );
+
+  const nextTrainingRoutine = useMemo(() => {
+    if (!todayRoutine || routines.length === 0) return undefined;
+    for (let offset = 1; offset <= 8; offset++) {
+      const candidateDay = ((todayRoutine.dayNumber - 1 + offset) % 8) + 1;
+      const found = routines.find((r) => r.dayNumber === candidateDay && r.exercises.length > 0);
+      if (found) return found;
+    }
+    return undefined;
+  }, [routines, todayRoutine]);
 
   const completedDaysInCycle = useMemo(() => {
     const set = new Set<number>();
@@ -298,6 +317,16 @@ export const HomePage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {/* Today's Target Muscles / Recovery Status & Next Session */}
+      <DailyTargetMuscleCard
+        targetSummary={todayTargetMuscles}
+        nextTrainingRoutine={nextTrainingRoutine}
+        exercises={exercises}
+        workouts={workouts}
+        sets={sets}
+        latestRecovery={latestRecovery}
+      />
 
       {/* 14-Day Plateau Auto-Ramp Suggestion */}
       {plateau.isPlateau && (

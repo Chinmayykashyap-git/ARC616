@@ -13,9 +13,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SetType, WorkoutSet } from '../types';
-import { getPreviousExerciseDelta } from '../services/calculations';
+import { getPreviousExerciseDelta, getTargetMusclesForDay } from '../services/calculations';
 import { SessionComparisonBadge } from '../components/comparisons/SessionComparisonBadge';
 import { PlateLoaderSVG } from '../components/diagrams/PlateLoaderSVG';
+import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleCard';
 
 interface SwipeSetRowProps {
   setItem: WorkoutSet;
@@ -204,6 +205,7 @@ export const TrainPage: React.FC = () => {
     exercises,
     workouts,
     sets,
+    latestRecovery,
     activeWorkout,
     startWorkoutForDay,
     updateActiveWorkout,
@@ -224,10 +226,73 @@ export const TrainPage: React.FC = () => {
 
   const exMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
 
+  const scheduledRoutine = useMemo(
+    () => routines.find((r) => r.dayNumber === profile.currentCycleDay) || routines[0],
+    [profile.currentCycleDay, routines]
+  );
+
+  const scheduledTargetMuscles = useMemo(
+    () => getTargetMusclesForDay(scheduledRoutine, exercises),
+    [exercises, scheduledRoutine]
+  );
+
+  const activeTargetMuscles = useMemo(() => {
+    if (!activeWorkout) return scheduledTargetMuscles;
+    const baseRoutine = routines.find((r) => r.dayNumber === activeWorkout.dayNumber);
+    if (!baseRoutine || activeWorkout.exercises.length === 0) {
+      return getTargetMusclesForDay(undefined, exercises);
+    }
+    return getTargetMusclesForDay(
+      {
+        ...baseRoutine,
+        exercises: activeWorkout.exercises.map((ex) => ({
+          id: ex.configId,
+          exerciseId: ex.exerciseId,
+          targetSets: ex.sets.length,
+          repRangeMin: ex.repRangeMin,
+          repRangeMax: ex.repRangeMax,
+          restSeconds: ex.restSeconds,
+          rpeTarget: ex.rpeTarget,
+          rirTarget: ex.rirTarget,
+          progressionRule: ex.progressionRule,
+        })),
+      },
+      exercises
+    );
+  }, [activeWorkout, exercises, routines, scheduledTargetMuscles]);
+
+  const nextTrainingRoutine = useMemo(() => {
+    const refDay = activeWorkout?.dayNumber || profile.currentCycleDay;
+    for (let offset = 1; offset <= 8; offset++) {
+      const candidateDay = ((refDay - 1 + offset) % 8) + 1;
+      const found = routines.find((r) => r.dayNumber === candidateDay && r.exercises.length > 0);
+      if (found) return found;
+    }
+    return undefined;
+  }, [activeWorkout?.dayNumber, profile.currentCycleDay, routines]);
+
   // Launch Screen (No Active Workout; completion triggers global SessionCompleteOverlay)
   if (!activeWorkout) {
     return (
       <div className="space-y-4">
+        {/* Collapsible Target Muscles Preview for Today's Scheduled Session */}
+        <DailyTargetMuscleCard
+          title="Target Muscles"
+          subtitle={
+            scheduledRoutine
+              ? `Today's ${scheduledRoutine.code}: ${scheduledRoutine.title}`
+              : undefined
+          }
+          targetSummary={scheduledTargetMuscles}
+          nextTrainingRoutine={nextTrainingRoutine}
+          exercises={exercises}
+          workouts={workouts}
+          sets={sets}
+          latestRecovery={latestRecovery}
+          collapsible
+          defaultCollapsed={false}
+        />
+
         <div className="arc-panel rounded-3xl p-4 space-y-3">
           <div>
             <div className="text-[10px] font-mono uppercase text-arc-cyan tracking-widest">
@@ -481,6 +546,20 @@ export const TrainPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Collapsible Mid-Session Target Muscles Toggle */}
+      <DailyTargetMuscleCard
+        title="Target Muscles"
+        subtitle={`Live anatomy for ${activeWorkout.routineTitle}`}
+        targetSummary={activeTargetMuscles}
+        nextTrainingRoutine={nextTrainingRoutine}
+        exercises={exercises}
+        workouts={workouts}
+        sets={sets}
+        latestRecovery={latestRecovery}
+        collapsible
+        defaultCollapsed
+      />
 
       {/* Exercise Logging Cards */}
       {activeWorkout.exercises.map((ex, exIdx) => {
