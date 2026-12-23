@@ -56,6 +56,7 @@ export const HomePage: React.FC = () => {
     syncQueue,
     triggerSync,
     startWorkoutForDay,
+    startLightToneWorkout,
     setActiveTab,
     setSecondaryView,
     updateProfile,
@@ -377,7 +378,14 @@ export const HomePage: React.FC = () => {
           {
             label: 'Start',
             icon: <Play className="w-5 h-5 text-[#9CC8BA]" strokeWidth={1.75} />,
-            onClick: () => todayRoutine && startWorkoutForDay(todayRoutine.dayNumber),
+            onClick: () => {
+              if (profile.sex === 'Female') {
+                const lightDay = (((profile.currentCycleDay - 1) % 4) + 1) as 1 | 2 | 3 | 4;
+                startLightToneWorkout(lightDay);
+              } else if (todayRoutine) {
+                startWorkoutForDay(todayRoutine.dayNumber);
+              }
+            },
             testId: 'start-workout-cta',
           },
           {

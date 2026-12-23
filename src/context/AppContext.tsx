@@ -54,6 +54,7 @@ import {
 import { supabase } from '../services/supabaseClient';
 import { calculateEstimated1RM, computeActiveStreak } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
+import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
 import { seedSampleTwoCycles } from '../data/demoHistory';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
 
@@ -148,6 +149,8 @@ interface AppContextValue {
   upsertExercise: (ex: Exercise) => Promise<void>;
   updateRoutineDay: (routine: RoutineDay) => Promise<void>;
   startWorkoutForDay: (dayNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => Promise<void>;
+  startLightToneWorkout: (dayNumber: 1 | 2 | 3 | 4) => Promise<void>;
+  toggleExerciseBodyweightSwap: (exerciseIdx: number) => void;
   updateActiveWorkout: (updater: (prev: ActiveWorkoutState) => ActiveWorkoutState) => void;
   updateSetField: (
     exerciseIdx: number,
@@ -668,6 +671,136 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [exercises, routines, sets, showToast, workouts]
   );
 
+  const startLightToneWorkout = useCallback(
+    async (dayNumber: 1 | 2 | 3 | 4) => {
+      const day = FEMALE_LIGHT_TONE_DAYS.find((d) => d.dayNumber === dayNumber);
+      if (!day) return;
+
+      const workoutId = generateUUID();
+      const now = new Date().toISOString();
+
+      const activeExercises: ActiveWorkoutExercise[] = day.exercises.map((item) => {
+        const initialSets: WorkoutSet[] = Array.from({ length: item.targetSets }, (_, i) => ({
+          id: generateUUID(),
+          version: 0,
+          updatedAt: now,
+          workoutId,
+          exerciseId: item.exerciseId,
+          exerciseName: item.name,
+          setNumber: i + 1,
+          weightKg: item.defaultWeightKg,
+          reps: item.repRangeMin,
+          rpe: 6.5,
+          rir: 3.5,
+          setType: 'working' as SetType,
+          completed: false,
+          estimated1RM: calculateEstimated1RM(item.defaultWeightKg, item.repRangeMin),
+          volumeKg: Math.round(item.defaultWeightKg * item.repRangeMin * 10) / 10,
+        }));
+
+        return {
+          configId: item.id,
+          exerciseId: item.exerciseId,
+          exerciseName: item.name,
+          targetSets: item.targetSets,
+          repRangeMin: item.repRangeMin,
+          repRangeMax: item.repRangeMax,
+          restSeconds: item.restSeconds,
+          rpeTarget: 6.5,
+          rirTarget: 3.5,
+          progressionRule: item.cue,
+          sets: initialSets,
+          isLightMachine: item.isMachine,
+          prescription: item.prescription,
+          bodyweightFallback: item.bodyweightFallback,
+          usingBodyweightFallback: false,
+          originalMachineName: item.name,
+          originalPrescription: item.prescription,
+          originalDefaultWeightKg: item.defaultWeightKg,
+        };
+      });
+
+      const newActive: ActiveWorkoutState = {
+        workoutId,
+        cycleNumber: profileRef.current.currentCycleNumber,
+        dayNumber,
+        routineTitle: day.title,
+        startedAt: now,
+        exercises: activeExercises,
+        notes: '',
+        isRecoverySession: false,
+        recoveryChecksDone: [],
+        programMode: 'light_tone',
+        pacingReminder: LIGHT_TONE_PACING_REMINDER,
+      };
+
+      setActiveWorkout(newActive);
+      await persistActiveWorkout(newActive);
+      setCompletedSummary(null);
+      setSecondaryView(null);
+      setActiveTabState('train');
+      showToast(`Light Tone & Burn Day ${dayNumber} started`);
+    },
+    [showToast]
+  );
+
+  const toggleExerciseBodyweightSwap = useCallback(
+    (exerciseIdx: number) => {
+      let swappedName = '';
+      setActiveWorkout((prev) => {
+        if (!prev) return prev;
+        const nextExercises = prev.exercises.map((ex, idx) => {
+          if (idx !== exerciseIdx || !ex.bodyweightFallback) return ex;
+          const switchingToBodyweight = !ex.usingBodyweightFallback;
+          const nextName = switchingToBodyweight
+            ? ex.bodyweightFallback.name
+            : ex.originalMachineName || ex.exerciseName;
+          const nextPrescription = switchingToBodyweight
+            ? ex.bodyweightFallback.prescription
+            : ex.originalPrescription || ex.prescription;
+          const nextCue = switchingToBodyweight ? ex.bodyweightFallback.cue : ex.progressionRule;
+          const nextRepMin = switchingToBodyweight
+            ? ex.bodyweightFallback.repRangeMin
+            : ex.repRangeMin;
+          const nextRepMax = switchingToBodyweight
+            ? ex.bodyweightFallback.repRangeMax
+            : ex.repRangeMax;
+          const fallbackWeight = switchingToBodyweight ? 0 : ex.originalDefaultWeightKg ?? 10;
+
+          swappedName = nextName;
+          return {
+            ...ex,
+            exerciseName: nextName,
+            prescription: nextPrescription,
+            progressionRule: nextCue,
+            repRangeMin: nextRepMin,
+            repRangeMax: nextRepMax,
+            usingBodyweightFallback: switchingToBodyweight,
+            sets: ex.sets.map((s) => {
+              const nextWeight = s.completed ? s.weightKg : fallbackWeight;
+              const nextReps = s.completed ? s.reps : nextRepMin;
+              return {
+                ...s,
+                exerciseName: nextName,
+                weightKg: nextWeight,
+                reps: nextReps,
+                estimated1RM: calculateEstimated1RM(nextWeight, nextReps),
+                volumeKg: Math.round(nextWeight * nextReps * 10) / 10,
+              };
+            }),
+          };
+        });
+        const nextState = { ...prev, exercises: nextExercises };
+        persistActiveWorkout(nextState);
+        return nextState;
+      });
+      if (swappedName) {
+        showToast(`Swapped to ${swappedName}`);
+      }
+    },
+    [showToast]
+  );
+
   const updateActiveWorkout = useCallback((updater: (prev: ActiveWorkoutState) => ActiveWorkoutState) => {
     setActiveWorkout((prev) => {
       if (!prev) return prev;
@@ -1054,6 +1187,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     upsertExercise,
     updateRoutineDay,
     startWorkoutForDay,
+    startLightToneWorkout,
+    toggleExerciseBodyweightSwap,
     updateActiveWorkout,
     updateSetField,
     addSetToExercise,

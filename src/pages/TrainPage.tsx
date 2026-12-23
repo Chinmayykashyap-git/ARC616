@@ -27,6 +27,12 @@ import { SessionComparisonBadge } from '../components/comparisons/SessionCompari
 import { PlateLoaderSVG } from '../components/diagrams/PlateLoaderSVG';
 import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleCard';
 import { MuscleMapSVG } from '../components/diagrams/MuscleMapSVG';
+import {
+  FEMALE_LIGHT_TONE_DAYS,
+  getLightToneExerciseByConfigId,
+  LIGHT_TONE_EXERCISE_DESCRIPTORS,
+  LIGHT_TONE_PACING_REMINDER,
+} from '../data/femaleWorkouts';
 
 function triggerHaptic(pattern: number | number[]) {
   try {
@@ -281,6 +287,8 @@ export const TrainPage: React.FC = () => {
     setActiveTab,
     showToast,
     startWorkoutForDay,
+    startLightToneWorkout,
+    toggleExerciseBodyweightSwap,
     updateActiveWorkout,
     updateSetField,
     addSetToExercise,
@@ -299,6 +307,9 @@ export const TrainPage: React.FC = () => {
   const [focusExIdx, setFocusExIdx] = useState(0);
   const [pulseBadges, setPulseBadges] = useState<Record<string, string>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [launchTrack, setLaunchTrack] = useState<'arc616' | 'light_tone'>(() =>
+    profile.sex === 'Female' ? 'light_tone' : 'arc616'
+  );
 
   // Live 1-second workout stopwatch
   useEffect(() => {
@@ -371,11 +382,17 @@ export const TrainPage: React.FC = () => {
     [exercises, scheduledRoutine]
   );
 
+  const allExercisesForMap = useMemo(() => {
+    const existingIds = new Set(exercises.map((e) => e.id));
+    const extras = LIGHT_TONE_EXERCISE_DESCRIPTORS.filter((d) => !existingIds.has(d.id));
+    return [...exercises, ...extras];
+  }, [exercises]);
+
   const activeTargetMuscles = useMemo(() => {
     if (!activeWorkout) return scheduledTargetMuscles;
-    const baseRoutine = routines.find((r) => r.dayNumber === activeWorkout.dayNumber);
+    const baseRoutine = routines.find((r) => r.dayNumber === activeWorkout.dayNumber) || routines[0];
     if (!baseRoutine || activeWorkout.exercises.length === 0) {
-      return getTargetMusclesForDay(undefined, exercises);
+      return getTargetMusclesForDay(undefined, allExercisesForMap);
     }
     return getTargetMusclesForDay(
       {
@@ -392,9 +409,9 @@ export const TrainPage: React.FC = () => {
           progressionRule: ex.progressionRule,
         })),
       },
-      exercises
+      allExercisesForMap
     );
-  }, [activeWorkout, exercises, routines, scheduledTargetMuscles]);
+  }, [activeWorkout, allExercisesForMap, routines, scheduledTargetMuscles]);
 
   const nextTrainingRoutine = useMemo(() => {
     const refDay = activeWorkout?.dayNumber || profile.currentCycleDay;
@@ -428,65 +445,133 @@ export const TrainPage: React.FC = () => {
           defaultCollapsed={false}
         />
 
-        <div className="arc-panel rounded-3xl p-4 space-y-3">
-          <div>
-            <div className="text-[10px] font-mono uppercase text-arc-cyan tracking-widest">
-              CYCLE {profile.currentCycleNumber} • NEXT UP DAY {profile.currentCycleDay}
+        <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+                {launchTrack === 'light_tone'
+                  ? '4-DAY LOW-IMPACT ROTATION · ~25–30 MIN'
+                  : `CYCLE ${profile.currentCycleNumber} · NEXT UP DAY ${profile.currentCycleDay}`}
+              </div>
+              <h2 className="text-lg font-semibold text-white mt-0.5">
+                {launchTrack === 'light_tone' ? 'Light Tone & Burn' : 'Launch ARC 616 Session'}
+              </h2>
             </div>
-            <h2 className="font-display font-bold text-2xl text-white">Launch ARC 616 Session</h2>
-            <p className="text-xs text-titanium">
-              Select any day in the 8-day microcycle. Weights & reps pre-fill automatically from your previous session.
-            </p>
           </div>
 
-          <div className="space-y-2">
-            {routines.map((day) => {
-              const isScheduled = day.dayNumber === profile.currentCycleDay;
-              return (
-                <button
-                  key={day.id}
-                  onClick={() => startWorkoutForDay(day.dayNumber)}
-                  data-testid={`launch-day-${day.dayNumber}`}
-                  className={`w-full min-h-[60px] p-3 rounded-2xl border flex items-center justify-between gap-3 text-left active:scale-[0.98] transition ${
-                    isScheduled
-                      ? 'bg-doom-emerald/65 border-arc-cyan shadow-arc-glow'
-                      : day.category === 'arm_priority'
-                      ? 'bg-obsidian/85 border-asgard-gold/45'
-                      : 'bg-obsidian/80 border-armour-green/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-11 h-11 rounded-xl font-mono font-bold text-sm flex items-center justify-center shrink-0 border"
-                      style={{
-                        borderColor: day.colorHex,
-                        color: day.colorHex,
-                        backgroundColor: 'rgba(8,11,13,0.9)',
-                      }}
-                    >
-                      {day.code}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-display font-bold text-base text-white truncate flex items-center gap-1.5">
-                        {day.title}
-                        {isScheduled && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-arc-cyan text-obsidian">
-                            TODAY
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-titanium truncate">
-                        {day.exercises.length > 0
-                          ? `${day.exercises.length} exercises • ${day.exercises.reduce((a, b) => a + b.targetSets, 0)} sets`
-                          : 'Mobility, walking & readiness check-in'}
-                      </div>
-                    </div>
-                  </div>
-                  <Play className="w-5 h-5 text-arc-cyan shrink-0" />
-                </button>
-              );
-            })}
+          {/* Track Switcher: ARC 616 vs Light Tone & Burn */}
+          <div className="grid grid-cols-2 p-1 rounded-full bg-[#1E2328]">
+            <button
+              type="button"
+              onClick={() => setLaunchTrack('arc616')}
+              className={`min-h-[36px] rounded-full text-xs font-medium transition ${
+                launchTrack === 'arc616'
+                  ? 'bg-[#14181B] text-[#9CC8BA] font-semibold border border-white/[0.06]'
+                  : 'text-[#838D96] hover:text-white'
+              }`}
+            >
+              ARC 616 (8-Day)
+            </button>
+            <button
+              type="button"
+              onClick={() => setLaunchTrack('light_tone')}
+              data-testid="track-light-tone"
+              className={`min-h-[36px] rounded-full text-xs font-medium transition ${
+                launchTrack === 'light_tone'
+                  ? 'bg-[#14181B] text-[#9CC8BA] font-semibold border border-white/[0.06]'
+                  : 'text-[#838D96] hover:text-white'
+              }`}
+            >
+              Light Tone & Burn
+            </button>
           </div>
+
+          {launchTrack === 'light_tone' ? (
+            <div className="space-y-2.5">
+              <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] px-3.5 py-2.5 text-xs text-[#838D96] leading-relaxed">
+                {LIGHT_TONE_PACING_REMINDER} Every machine includes a 1-tap bodyweight swap.
+              </div>
+
+              {FEMALE_LIGHT_TONE_DAYS.map((day) => {
+                const machineCount = day.exercises.filter((e) => e.isMachine).length;
+                const nextLightDay = ((profile.currentCycleDay - 1) % 4) + 1;
+                const isUpNext = day.dayNumber === nextLightDay;
+                return (
+                  <button
+                    key={day.code}
+                    type="button"
+                    onClick={() => startLightToneWorkout(day.dayNumber)}
+                    data-testid={`launch-light-tone-${day.dayNumber}`}
+                    className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 active:scale-[0.98] transition-transform duration-100 ease-out ${
+                      isUpNext
+                        ? 'bg-[#1E2328] border-[#9CC8BA]/40'
+                        : 'bg-[#0B0D0F] border-[#1E2328]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#14181B] border border-[#1E2328] text-xs font-semibold text-[#9CC8BA] flex items-center justify-center shrink-0 tabular-nums">
+                        D{day.dayNumber}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-white">{day.title}</span>
+                          {isUpNext && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#9CC8BA]/15 text-[#9CC8BA] text-[10px] font-medium">
+                              Up Next
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#838D96] tabular-nums">
+                          ~{day.estimatedMinutes} min · {day.estimatedMet} MET · {machineCount} Light Machines · 45–60s rest
+                        </div>
+                      </div>
+                    </div>
+                    <Play className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {routines.map((day) => {
+                const isScheduled = day.dayNumber === profile.currentCycleDay;
+                return (
+                  <button
+                    key={day.id}
+                    onClick={() => startWorkoutForDay(day.dayNumber)}
+                    data-testid={`launch-day-${day.dayNumber}`}
+                    className={`w-full min-h-[60px] p-3 rounded-2xl border flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out ${
+                      isScheduled
+                        ? 'bg-[#1E2328] border-[#9CC8BA]/40'
+                        : 'bg-[#0B0D0F] border-[#1E2328]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#14181B] border border-[#1E2328] text-xs font-semibold text-[#9CC8BA] flex items-center justify-center shrink-0 tabular-nums">
+                        {day.code}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                          {day.title}
+                          {isScheduled && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#9CC8BA]/15 text-[#9CC8BA] font-medium">
+                              Today
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#838D96] truncate tabular-nums">
+                          {day.exercises.length > 0
+                            ? `${day.exercises.length} exercises · ${day.exercises.reduce((a, b) => a + b.targetSets, 0)} sets`
+                            : 'Mobility, walking & readiness check-in'}
+                        </div>
+                      </div>
+                    </div>
+                    <Play className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Workout History CRUD Management */}
@@ -872,7 +957,10 @@ export const TrainPage: React.FC = () => {
             onClick={() =>
               restTimer.remainingSeconds > 0
                 ? setRestTimerExpanded(true)
-                : startRestTimer(90, 'Rest Period')
+                : startRestTimer(
+                    activeWorkout.programMode === 'light_tone' ? 45 : 90,
+                    activeWorkout.programMode === 'light_tone' ? 'Steady Rest' : 'Rest Period'
+                  )
             }
             className={`min-h-[34px] px-3 rounded-full text-xs font-medium tabular-nums flex items-center gap-1.5 active:scale-[0.98] transition ${
               restTimer.remainingSeconds > 0
@@ -881,9 +969,20 @@ export const TrainPage: React.FC = () => {
             }`}
           >
             <Timer className="w-3.5 h-3.5" strokeWidth={1.75} />
-            {restTimer.remainingSeconds > 0 ? `Rest: ${formatRestCompact(restTimer.remainingSeconds)}` : 'Rest'}
+            {restTimer.remainingSeconds > 0
+              ? `Rest: ${formatRestCompact(restTimer.remainingSeconds)}`
+              : activeWorkout.programMode === 'light_tone'
+              ? 'Rest 45s'
+              : 'Rest'}
           </button>
         </div>
+
+        {/* Calm Pacing Reminder for Light Tone & Burn */}
+        {activeWorkout.programMode === 'light_tone' && (
+          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] px-3 py-2 text-[11px] text-[#838D96] leading-relaxed">
+            {activeWorkout.pacingReminder || LIGHT_TONE_PACING_REMINDER}
+          </div>
+        )}
       </div>
 
       {/* Collapsible Mid-Session Target Muscles Toggle */}
@@ -905,24 +1004,47 @@ export const TrainPage: React.FC = () => {
         const delta = getPreviousExerciseDelta(ex.exerciseId, ex.sets, sets, workouts, activeWorkout.workoutId);
         const topWeight = ex.sets[0]?.weightKg || 20;
         const firstIncompleteId = ex.sets.find((s) => !s.completed)?.id;
+        const lightMeta = getLightToneExerciseByConfigId(ex.configId);
+        const isLightMachine = Boolean(ex.isLightMachine ?? lightMeta?.isMachine);
+        const fallbackOption = ex.bodyweightFallback || lightMeta?.bodyweightFallback;
+        const isSwappedToBodyweight = Boolean(ex.usingBodyweightFallback);
 
         return (
           <div key={ex.configId} className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-2.5">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-[15px] font-semibold text-white leading-snug">{ex.exerciseName}</h3>
-                <div className="text-[11px] text-[#838D96] tabular-nums mt-0.5">
-                  Target {ex.targetSets} × {ex.repRangeMin}–{ex.repRangeMax} · RPE {ex.rpeTarget} · Rest {ex.restSeconds}s
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-[15px] font-semibold text-white leading-snug">{ex.exerciseName}</h3>
+                  {isLightMachine && !isSwappedToBodyweight && (
+                    <span className="bg-[#1E2328] text-[#9CC8BA] text-[10px] px-2 py-0.5 rounded-full font-medium shrink-0">
+                      Light Machine
+                    </span>
+                  )}
+                  {isSwappedToBodyweight && (
+                    <span className="bg-[#1E2328] text-[#838D96] text-[10px] px-2 py-0.5 rounded-full font-medium shrink-0">
+                      Bodyweight Swap
+                    </span>
+                  )}
                 </div>
+                <div className="text-[11px] text-[#838D96] tabular-nums">
+                  {ex.prescription
+                    ? `${ex.prescription} · Rest ${ex.restSeconds}s`
+                    : `Target ${ex.targetSets} × ${ex.repRangeMin}–${ex.repRangeMax} · RPE ${ex.rpeTarget} · Rest ${ex.restSeconds}s`}
+                </div>
+                {activeWorkout.programMode === 'light_tone' && ex.progressionRule && (
+                  <p className="text-[11px] text-[#838D96]/90 leading-snug">{ex.progressionRule}</p>
+                )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => setPlateWeight(topWeight)}
-                  className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-white active:scale-[0.98]"
-                  aria-label="Open Barbell Plate Loader"
-                >
-                  <Disc className="w-4 h-4" strokeWidth={1.75} />
-                </button>
+                {activeWorkout.programMode !== 'light_tone' && (
+                  <button
+                    onClick={() => setPlateWeight(topWeight)}
+                    className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-white active:scale-[0.98]"
+                    aria-label="Open Barbell Plate Loader"
+                  >
+                    <Disc className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                )}
                 <button
                   onClick={() => setSwapModalExIdx(exIdx)}
                   className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#9CC8BA] active:scale-[0.98]"
@@ -932,6 +1054,25 @@ export const TrainPage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {/* 1-Tap Bodyweight Fallback Toggle for Light Machine Moves */}
+            {fallbackOption && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0B0D0F] border border-[#1E2328] px-3 py-2">
+                <span className="text-[11px] text-[#838D96] truncate">
+                  {isSwappedToBodyweight
+                    ? `Machine option: ${ex.originalMachineName || lightMeta?.name}`
+                    : `Swap: ${fallbackOption.name}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => toggleExerciseBodyweightSwap(exIdx)}
+                  data-testid={`toggle-bodyweight-swap-${exIdx}`}
+                  className="px-2.5 py-1 rounded-full bg-[#1E2328] text-[11px] font-medium text-[#9CC8BA] shrink-0 active:scale-[0.98] transition-transform duration-100 ease-out"
+                >
+                  {isSwappedToBodyweight ? 'Use Light Machine' : 'No machine today?'}
+                </button>
+              </div>
+            )}
 
             <SessionComparisonBadge delta={delta} />
 

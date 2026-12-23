@@ -185,6 +185,20 @@ export interface ActiveWorkoutExercise {
   rirTarget: number;
   progressionRule: string;
   sets: WorkoutSet[];
+  isLightMachine?: boolean;
+  prescription?: string;
+  bodyweightFallback?: {
+    name: string;
+    prescription: string;
+    targetSets: number;
+    repRangeMin: number;
+    repRangeMax: number;
+    cue: string;
+  };
+  usingBodyweightFallback?: boolean;
+  originalMachineName?: string;
+  originalPrescription?: string;
+  originalDefaultWeightKg?: number;
 }
 
 export interface ActiveWorkoutState {
@@ -197,6 +211,8 @@ export interface ActiveWorkoutState {
   notes: string;
   isRecoverySession: boolean;
   recoveryChecksDone: string[];
+  programMode?: 'arc616' | 'light_tone';
+  pacingReminder?: string;
 }
 
 export interface PersonalRecord extends SyncEntity {
