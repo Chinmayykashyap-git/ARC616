@@ -84,7 +84,7 @@ export const PlateLoaderSVG: React.FC<PlateLoaderSVGProps> = ({
                   dominantBaseline="central"
                   fill={plate.weightKg === 5 ? '#080B0D' : '#FFFFFF'}
                   fontSize="8.5"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="Inter, sans-serif"
                   fontWeight="700"
                   transform={`rotate(-90 ${plate.x + plate.thicknessPx / 2} 75)`}
                 >
@@ -102,8 +102,8 @@ export const PlateLoaderSVG: React.FC<PlateLoaderSVGProps> = ({
               width="10"
               height="32"
               rx="2"
-              fill="#D6AF62"
-              stroke="#080B0D"
+              fill="#8CE6AE"
+              stroke="#111B1C"
               strokeWidth="1"
             />
           )}
@@ -113,9 +113,9 @@ export const PlateLoaderSVG: React.FC<PlateLoaderSVGProps> = ({
               x="215"
               y="46"
               textAnchor="middle"
-              fill="#AAB2B7"
+              fill="#8A9B9A"
               fontSize="11"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Inter, sans-serif"
             >
               EMPTY BAR ({barbellWeightKg} KG)
             </text>

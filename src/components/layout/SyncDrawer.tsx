@@ -64,9 +64,9 @@ export const SyncDrawer: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70">
       <div
-        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-3xl bg-obsidian-light border-t border-armour-green p-4 pb-safe space-y-4"
+        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-3xl bg-obsidian-light border-t border-white/[0.08] p-5 pb-safe space-y-4"
         role="dialog"
         aria-label="Cloud Sync and Backup"
       >

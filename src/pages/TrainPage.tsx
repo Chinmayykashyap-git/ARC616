@@ -584,7 +584,7 @@ export const TrainPage: React.FC = () => {
   const swapTargetEx =
     swapModalExIdx !== null ? exMap.get(activeWorkout.exercises[swapModalExIdx]?.exerciseId) : undefined;
 
-  // Gym Flow Focus Mode: Distraction-free sanctuary with giant JetBrains Mono steppers & compact muscle silhouette
+  // Gym Flow Focus Mode: Distraction-free sanctuary with oversized tabular steppers & compact muscle silhouette
   if (focusMode && activeWorkout.exercises.length > 0) {
     const safeExIdx = Math.min(focusExIdx, activeWorkout.exercises.length - 1);
     const curEx = activeWorkout.exercises[safeExIdx];
@@ -674,7 +674,7 @@ export const TrainPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Giant JetBrains Mono Steppers */}
+        {/* Giant Tabular Steppers */}
         {nextIncomplete && (
           <div className={`arc-panel rounded-[28px] p-4 space-y-4 ${curBadge ? 'champagne-pulse' : ''}`}>
             {curBadge && (
@@ -924,7 +924,7 @@ export const TrainPage: React.FC = () => {
 
       {/* Substitution Modal */}
       {swapModalExIdx !== null && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center">
           <div className="w-full max-w-2xl max-h-[80vh] overflow-y-auto rounded-t-3xl bg-obsidian-light border-t border-armour-green p-4 pb-safe space-y-3">
             <div className="flex items-center justify-between">
               <div>
@@ -991,7 +991,7 @@ export const TrainPage: React.FC = () => {
 
       {/* Inline Plate Loader Modal */}
       {plateWeight !== null && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center">
           <div className="w-full max-w-2xl rounded-t-3xl bg-obsidian-light border-t border-armour-green p-4 pb-safe space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-lg text-white">BARBELL LOADING CALCULATOR</h3>

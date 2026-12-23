@@ -38,24 +38,26 @@ export const ArmBalanceComparison: React.FC<Props> = ({ routines, sets, exercise
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 6, bottom: 0 }}>
             <CartesianGrid stroke="#1B5545" strokeOpacity={0.28} strokeDasharray="3 3" horizontal={false} />
-            <XAxis type="number" tick={{ fill: '#AAB2B7', fontSize: 10, fontFamily: 'JetBrains Mono' }} />
+            <XAxis type="number" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
             <YAxis
               type="category"
               dataKey="label"
               width={74}
-              tick={{ fill: '#E2E8EC', fontSize: 11, fontFamily: 'Inter' }}
+              tick={{ fill: '#F3F6F5', fontSize: 11, fontFamily: 'Inter' }}
+              axisLine={false}
+              tickLine={false}
             />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#061816',
-                border: '1px solid rgba(216,178,124,0.45)',
-                borderRadius: 14,
+                backgroundColor: '#111B1C',
+                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: 12,
                 fontSize: 11,
-                fontFamily: 'JetBrains Mono',
+                fontFamily: 'Inter',
               }}
             />
-            <Bar dataKey="plannedSets" name="Planned Sets / 8-Day Cycle" fill="#D8B27C" radius={[0, 8, 8, 0]} barSize={12} />
-            <Bar dataKey="loggedSets" name="Logged Latest Cycle" fill="#34D399" radius={[0, 8, 8, 0]} barSize={12} />
+            <Bar dataKey="plannedSets" name="Planned Sets / 8-Day Cycle" fill="#4A7268" radius={[0, 8, 8, 0]} barSize={12} />
+            <Bar dataKey="loggedSets" name="Logged Latest Cycle" fill="#8CE6AE" radius={[0, 8, 8, 0]} barSize={12} />
           </BarChart>
         </ResponsiveContainer>
       </div>

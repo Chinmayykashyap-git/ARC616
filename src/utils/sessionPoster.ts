@@ -45,46 +45,28 @@ export async function generateAndShareSessionPoster(input: SessionPosterInput): 
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
 
-  // Deep Emerald-Teal Background Gradient
-  const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-  bg.addColorStop(0, '#061816');
-  bg.addColorStop(0.5, '#0B2B26');
-  bg.addColorStop(1, '#051412');
-  ctx.fillStyle = bg;
+  // Matte Charcoal-Pine Canvas (#111B1C)
+  ctx.fillStyle = '#111B1C';
   ctx.fillRect(0, 0, W, H);
 
-  // Ambient Radial Glows
-  const mintGlow = ctx.createRadialGradient(W * 0.5, 220, 40, W * 0.5, 220, 560);
-  mintGlow.addColorStop(0, 'rgba(110, 231, 183, 0.22)');
-  mintGlow.addColorStop(1, 'rgba(6, 24, 22, 0)');
-  ctx.fillStyle = mintGlow;
-  ctx.fillRect(0, 0, W, 900);
-
-  const goldGlow = ctx.createRadialGradient(W * 0.85, 1380, 30, W * 0.85, 1380, 460);
-  goldGlow.addColorStop(0, 'rgba(216, 178, 124, 0.16)');
-  goldGlow.addColorStop(1, 'rgba(6, 24, 22, 0)');
-  ctx.fillStyle = goldGlow;
-  ctx.fillRect(0, 900, W, 1020);
-
-  // Subtle Outer Framing Border
-  ctx.strokeStyle = 'rgba(167, 243, 208, 0.16)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.lineWidth = 2;
-  drawRoundedRect(ctx, 48, 48, W - 96, H - 96, 48);
+  drawRoundedRect(ctx, 48, 48, W - 96, H - 96, 40);
   ctx.stroke();
 
-  // Top Brand Emblem
-  ctx.fillStyle = '#D8B27C';
-  ctx.font = '600 28px "JetBrains Mono", monospace';
+  // Header
+  ctx.fillStyle = '#8CE6AE';
+  ctx.font = '600 28px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(`ARC 616  ·  CYCLE ${input.cycleNumber} DAY ${input.dayNumber}`, W / 2, 165);
 
-  ctx.fillStyle = '#8EB0A8';
-  ctx.font = '500 26px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#8A9B9A';
+  ctx.font = '500 26px Inter, system-ui, sans-serif';
   ctx.fillText(input.dateLabel.toUpperCase(), W / 2, 215);
 
-  // Editorial Headline (wrap cleanly if long)
-  ctx.fillStyle = '#ECFAF6';
-  ctx.font = '600 72px "Playfair Display", Georgia, serif';
+  // Headline
+  ctx.fillStyle = '#F3F6F5';
+  ctx.font = '700 66px Inter, system-ui, sans-serif';
   const words = input.headline.split(' ');
   const lines: string[] = [];
   let line = '';
@@ -99,44 +81,44 @@ export async function generateAndShareSessionPoster(input: SessionPosterInput): 
   }
   if (line) lines.push(line);
   lines.slice(0, 3).forEach((l, idx) => {
-    ctx.fillText(l, W / 2, 345 + idx * 88);
+    ctx.fillText(l, W / 2, 340 + idx * 82);
   });
 
-  const subY = 365 + lines.slice(0, 3).length * 88;
-  ctx.fillStyle = '#A7F3D0';
-  ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
+  const subY = 360 + lines.slice(0, 3).length * 82;
+  ctx.fillStyle = '#8A9B9A';
+  ctx.font = '500 32px Inter, system-ui, sans-serif';
   ctx.fillText(input.routineTitle, W / 2, subY);
 
-  // Luminous Mint-Emerald Hero Tonnage Card
-  const heroY = subY + 80;
-  const heroGrad = ctx.createLinearGradient(100, heroY, W - 100, heroY + 340);
-  heroGrad.addColorStop(0, '#A7F3D0');
-  heroGrad.addColorStop(1, '#6EE7B7');
+  // Mint Hero Card (#B8F5CE -> #86E4AC)
+  const heroY = subY + 76;
+  const heroGrad = ctx.createLinearGradient(100, heroY, W - 100, heroY + 330);
+  heroGrad.addColorStop(0, '#B8F5CE');
+  heroGrad.addColorStop(1, '#86E4AC');
   ctx.fillStyle = heroGrad;
-  drawRoundedRect(ctx, 100, heroY, W - 200, 340, 44);
+  drawRoundedRect(ctx, 100, heroY, W - 200, 330, 36);
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(6, 33, 29, 0.72)';
-  ctx.font = '600 26px "JetBrains Mono", monospace';
+  ctx.fillStyle = 'rgba(12, 27, 24, 0.72)';
+  ctx.font = '600 26px Inter, system-ui, sans-serif';
   ctx.fillText('TOTAL VOLUME LIFTED', W / 2, heroY + 82);
 
-  ctx.fillStyle = '#06211D';
-  ctx.font = '700 96px "JetBrains Mono", monospace';
-  ctx.fillText(input.tonnageText, W / 2, heroY + 196);
+  ctx.fillStyle = '#0C1B18';
+  ctx.font = '700 94px Inter, system-ui, sans-serif';
+  ctx.fillText(input.tonnageText, W / 2, heroY + 194);
 
-  ctx.fillStyle = 'rgba(6, 33, 29, 0.78)';
-  ctx.font = '600 30px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(input.tonnageEquivalent, W / 2, heroY + 270);
+  ctx.fillStyle = 'rgba(12, 27, 24, 0.78)';
+  ctx.font = '500 30px Inter, system-ui, sans-serif';
+  ctx.fillText(input.tonnageEquivalent, W / 2, heroY + 266);
 
-  // 4 Secondary Frosted Glass Metric Tiles (2x2)
-  const tileY = heroY + 390;
+  // 4 Matte Metric Tiles (#182526)
+  const tileY = heroY + 380;
   const tileW = (W - 200 - 32) / 2;
-  const tileH = 188;
+  const tileH = 184;
   const stats = [
-    { label: 'DURATION', val: `${input.durationMinutes} min`, accent: '#ECFAF6' },
-    { label: 'HARD SETS', val: `${input.setsCompleted}`, accent: '#A7F3D0' },
-    { label: 'PERSONAL RECORDS', val: `${input.prCount}`, accent: '#D8B27C' },
-    { label: 'ACTIVE STREAK', val: `${Math.max(1, input.activeStreak)} days`, accent: '#34D399' },
+    { label: 'DURATION', val: `${input.durationMinutes} min`, accent: '#F3F6F5' },
+    { label: 'HARD SETS', val: `${input.setsCompleted}`, accent: '#8CE6AE' },
+    { label: 'PERSONAL RECORDS', val: `${input.prCount}`, accent: '#8CE6AE' },
+    { label: 'ACTIVE STREAK', val: `${Math.max(1, input.activeStreak)} days`, accent: '#F3F6F5' },
   ];
 
   stats.forEach((st, i) => {
@@ -144,53 +126,53 @@ export async function generateAndShareSessionPoster(input: SessionPosterInput): 
     const row = Math.floor(i / 2);
     const tx = 100 + col * (tileW + 32);
     const ty = tileY + row * (tileH + 28);
-    ctx.fillStyle = 'rgba(18, 59, 52, 0.52)';
-    ctx.strokeStyle = 'rgba(167, 243, 208, 0.18)';
+    ctx.fillStyle = '#182526';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 2;
-    drawRoundedRect(ctx, tx, ty, tileW, tileH, 32);
+    drawRoundedRect(ctx, tx, ty, tileW, tileH, 28);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#8EB0A8';
-    ctx.font = '600 22px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#8A9B9A';
+    ctx.font = '500 22px Inter, system-ui, sans-serif';
     ctx.fillText(st.label, tx + 36, ty + 62);
 
     ctx.fillStyle = st.accent;
-    ctx.font = '700 58px "JetBrains Mono", monospace';
-    ctx.fillText(st.val, tx + 36, ty + 142);
+    ctx.font = '700 56px Inter, system-ui, sans-serif';
+    ctx.fillText(st.val, tx + 36, ty + 140);
   });
 
-  // Trained Muscles Summary Box
-  const musY = tileY + tileH * 2 + 74;
-  ctx.fillStyle = 'rgba(18, 59, 52, 0.45)';
-  ctx.strokeStyle = 'rgba(167, 243, 208, 0.16)';
-  drawRoundedRect(ctx, 100, musY, W - 200, 260, 36);
+  // Trained Muscles Card
+  const musY = tileY + tileH * 2 + 72;
+  ctx.fillStyle = '#182526';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+  drawRoundedRect(ctx, 100, musY, W - 200, 250, 32);
   ctx.fill();
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#D8B27C';
-  ctx.font = '600 24px "JetBrains Mono", monospace';
-  ctx.fillText('MUSCLES TRAINED · FRONT & REAR', 142, musY + 62);
+  ctx.fillStyle = '#8A9B9A';
+  ctx.font = '600 24px Inter, system-ui, sans-serif';
+  ctx.fillText('MUSCLES TRAINED', 142, musY + 62);
 
-  const primaryList = input.trainedMuscles.primary.map((m) => MUSCLE_LABELS[m]).join('  ·  ') || 'Recovery & Mobility';
-  const secondaryList = input.trainedMuscles.secondary.map((m) => MUSCLE_LABELS[m]).join('  ·  ');
+  const primaryList = input.trainedMuscles.primary.map((m) => MUSCLE_LABELS[m]).join(' · ') || 'Recovery & Mobility';
+  const secondaryList = input.trainedMuscles.secondary.map((m) => MUSCLE_LABELS[m]).join(' · ');
 
-  ctx.fillStyle = '#6EE7B7';
-  ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(`● Primary: ${primaryList.slice(0, 44)}`, 142, musY + 132);
+  ctx.fillStyle = '#8CE6AE';
+  ctx.font = '600 32px Inter, system-ui, sans-serif';
+  ctx.fillText(`Primary: ${primaryList.slice(0, 44)}`, 142, musY + 130);
 
   if (secondaryList) {
-    ctx.fillStyle = '#D8B27C';
-    ctx.font = '500 28px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(`● Secondary: ${secondaryList.slice(0, 46)}`, 142, musY + 196);
+    ctx.fillStyle = '#8A9B9A';
+    ctx.font = '500 28px Inter, system-ui, sans-serif';
+    ctx.fillText(`Secondary: ${secondaryList.slice(0, 46)}`, 142, musY + 190);
   }
 
-  // Minimal Editorial Footer Anchor
+  // Footer
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(142, 176, 168, 0.72)';
-  ctx.font = '500 26px "JetBrains Mono", monospace';
+  ctx.fillStyle = 'rgba(138, 155, 154, 0.7)';
+  ctx.font = '500 24px Inter, system-ui, sans-serif';
   ctx.fillText('ARC 616 · BUILT IN SILENCE', W / 2, H - 115);
 
   const blob: Blob = await new Promise((resolve, reject) => {
@@ -212,7 +194,7 @@ export async function generateAndShareSessionPoster(input: SessionPosterInput): 
       });
       return 'shared';
     } catch {
-      // Fallback to direct download if user cancels or platform blocks file share
+      // Fallback to direct download
     }
   }
 

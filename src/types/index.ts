@@ -63,13 +63,16 @@ export interface DietSwapOption {
   enabled: boolean;
 }
 
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'high';
+
 export interface UserProfile extends SyncEntity {
   athleteName: string;
   avatarInitials?: string;
   avatarDataUrl?: string;
   onboardingCompleted: boolean;
   age?: number;
-  sex?: 'Male' | 'Female' | 'Other';
+  sex?: 'Male' | 'Female';
+  activityLevel?: ActivityLevel;
   heightCm: number;
   startingWeightKg: number;
   targetWeightKg: number;

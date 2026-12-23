@@ -1,4 +1,5 @@
 import {
+  ActivityLevel,
   BodyMetric,
   Exercise,
   MuscleGroup,
@@ -8,6 +9,97 @@ import {
   WorkoutSession,
   WorkoutSet,
 } from '../types';
+
+export const ACTIVITY_OPTIONS: {
+  id: ActivityLevel;
+  label: string;
+  shortLabel: string;
+  multiplier: number;
+  description: string;
+}[] = [
+  { id: 'sedentary', label: 'Sedentary', shortLabel: 'Sedentary', multiplier: 1.2, description: 'Desk work, minimal daily movement' },
+  { id: 'light', label: 'Light Activity', shortLabel: 'Light', multiplier: 1.375, description: '1–3 workouts/wk or light walking' },
+  { id: 'moderate', label: 'Moderate Activity', shortLabel: 'Moderate', multiplier: 1.55, description: '3–5 workouts/wk + active days' },
+  { id: 'high', label: 'High Activity', shortLabel: 'High', multiplier: 1.725, description: '6+ hard sessions/wk or active job' },
+];
+
+/**
+ * Mifflin-St Jeor BMR equation (kcal/day)
+ * Male:   (10 * weight_kg) + (6.25 * height_cm) - (5 * age) + 5
+ * Female: (10 * weight_kg) + (6.25 * height_cm) - (5 * age) - 161
+ */
+export function calculateBMR(
+  weightKg: number,
+  heightCm: number,
+  age: number,
+  sex: 'Male' | 'Female' = 'Male'
+): number {
+  if (!(weightKg > 0) || !(heightCm > 0) || !(age > 0)) return 0;
+  const base = 10 * weightKg + 6.25 * heightCm - 5 * age;
+  return Math.max(0, Math.round(sex === 'Female' ? base - 161 : base + 5));
+}
+
+export function calculateTDEE(bmr: number, activityLevel: ActivityLevel = 'moderate'): number {
+  if (!(bmr > 0)) return 0;
+  const opt = ACTIVITY_OPTIONS.find((a) => a.id === activityLevel) || ACTIVITY_OPTIONS[2];
+  return Math.round(bmr * opt.multiplier);
+}
+
+export interface BodyProfileResult {
+  bmi: number;
+  label: string;
+  shortLabel: string;
+  note: string;
+}
+
+/**
+ * BMI-based Body Profile paired with estimated resting expenditure (BMR).
+ * Explicitly frames guidance around BMI & energy balance rather than claiming BMR determines somatotype.
+ */
+export function getBodyProfile(weightKg: number, heightCm: number, bmr: number): BodyProfileResult {
+  if (!(weightKg > 0) || !(heightCm > 0)) {
+    return {
+      bmi: 0,
+      label: 'Profile Incomplete',
+      shortLabel: 'Setup Needed',
+      note: 'Enter your current height and weight to calculate BMI and resting BMR.',
+    };
+  }
+  const heightM = heightCm / 100;
+  const bmi = Math.round((weightKg / (heightM * heightM)) * 10) / 10;
+  const bmrText = bmr > 0 ? ` (~${bmr.toLocaleString()} kcal resting BMR)` : '';
+
+  if (bmi < 18.5) {
+    return {
+      bmi,
+      label: 'Underweight / Lean Build',
+      shortLabel: 'Lean Build',
+      note: `BMI ${bmi}${bmrText}. A modest calorie surplus with progressive strength training supports healthy lean mass gain.`,
+    };
+  }
+  if (bmi < 25) {
+    return {
+      bmi,
+      label: 'Balanced / Maintenance',
+      shortLabel: 'Balanced',
+      note: `BMI ${bmi}${bmrText}. Well-positioned for body recomposition, strength progression, or a gentle cut.`,
+    };
+  }
+  if (bmi < 30) {
+    return {
+      bmi,
+      label: 'Overweight / Cutting Phase',
+      shortLabel: 'Cutting Phase',
+      note: `BMI ${bmi}${bmrText}. A steady 350–600 kcal daily deficit with high protein preserves muscle while leaning down.`,
+    };
+  }
+  return {
+    bmi,
+    label: 'Obese / Fat-Loss Priority',
+    shortLabel: 'Fat-Loss Priority',
+    note: `BMI ${bmi}${bmrText}. Prioritizing sustainable daily deficit, steps, and resistance training drives strong early fat loss.`,
+  };
+}
 
 export function calculateEpley1RM(weightKg: number, reps: number): number {
   if (weightKg <= 0 || reps <= 0) return 0;
@@ -187,30 +279,30 @@ export function getTimeAwareGreeting(firstName: string, dateObj = new Date()): T
   const name = firstName.trim() || 'Athlete';
   if (hour >= 4 && hour < 8) {
     return {
-      headline: `Before the world wakes up, ${name}.`,
-      whisper: 'Quiet discipline compounds fastest.',
+      headline: 'Early Morning',
+      whisper: `Before the world wakes up, ${name}.`,
     };
   }
   if (hour >= 8 && hour < 12) {
     return {
-      headline: `Good morning, ${name}.`,
+      headline: 'Good Morning',
       whisper: 'One good decision sets the whole day.',
     };
   }
   if (hour >= 12 && hour < 17) {
     return {
-      headline: `Afternoon, ${name}.`,
+      headline: 'Good Afternoon',
       whisper: 'Still time to make today count.',
     };
   }
   if (hour >= 17 && hour < 21) {
     return {
-      headline: `Evening, ${name}.`,
+      headline: 'Good Evening',
       whisper: 'Finish what you started.',
     };
   }
   return {
-    headline: `Late session, ${name}.`,
+    headline: 'Late Session',
     whisper: 'Respect the quiet hours.',
   };
 }
@@ -346,7 +438,7 @@ export interface PlateItem {
 const STANDARD_PLATES: PlateItem[] = [
   { weightKg: 25, color: '#A72D35', heightPct: 100, thicknessPx: 18 },
   { weightKg: 20, color: '#00A8CC', heightPct: 96, thicknessPx: 16 },
-  { weightKg: 15, color: '#D6AF62', heightPct: 86, thicknessPx: 14 },
+  { weightKg: 15, color: '#EAB308', heightPct: 86, thicknessPx: 14 },
   { weightKg: 10, color: '#1B8A5A', heightPct: 74, thicknessPx: 12 },
   { weightKg: 5, color: '#E2E8EC', heightPct: 60, thicknessPx: 10 },
   { weightKg: 2.5, color: '#7B8794', heightPct: 48, thicknessPx: 8 },
@@ -674,7 +766,7 @@ export function computeArmBalance(
   const exMap = new Map(exercises.map((e) => [e.id, e]));
   const categories = [
     { key: 'triceps', label: 'Triceps', color: '#00D9FF' },
-    { key: 'biceps', label: 'Biceps', color: '#D6AF62' },
+    { key: 'biceps', label: 'Biceps', color: '#8CE6AE' },
     { key: 'brachialis', label: 'Brachialis', color: '#2ECC71' },
     { key: 'forearms', label: 'Forearms', color: '#A78BFA' },
     { key: 'lateral_delts', label: 'Side Delts', color: '#F59E0B' },

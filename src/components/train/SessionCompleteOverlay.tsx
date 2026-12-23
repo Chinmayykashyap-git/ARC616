@@ -21,12 +21,12 @@ const HEADLINE_POOL = [
 ];
 
 const SPARKLE_POSITIONS = [
-  { left: '12%', delay: '0s', size: 6, color: '#A7F3D0' },
-  { left: '26%', delay: '0.6s', size: 5, color: '#D8B27C' },
-  { left: '44%', delay: '1.1s', size: 7, color: '#6EE7B7' },
-  { left: '62%', delay: '0.3s', size: 5, color: '#D8B27C' },
-  { left: '78%', delay: '0.9s', size: 6, color: '#A7F3D0' },
-  { left: '89%', delay: '1.5s', size: 4, color: '#34D399' },
+  { left: '12%', delay: '0s', size: 6, color: '#B8F5CE' },
+  { left: '26%', delay: '0.6s', size: 5, color: '#8CE6AE' },
+  { left: '44%', delay: '1.1s', size: 7, color: '#86E4AC' },
+  { left: '62%', delay: '0.3s', size: 5, color: '#B8F5CE' },
+  { left: '78%', delay: '0.9s', size: 6, color: '#8CE6AE' },
+  { left: '89%', delay: '1.5s', size: 4, color: '#F3F6F5' },
 ];
 
 export const SessionCompleteOverlay: React.FC = () => {
@@ -120,7 +120,7 @@ export const SessionCompleteOverlay: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label="Workout Complete Celebration"
-      className="fixed inset-0 z-50 bg-obsidian/92 backdrop-blur-xl flex flex-col justify-between overflow-y-auto px-4 py-6 pt-safe pb-safe"
+      className="fixed inset-0 z-50 bg-obsidian flex flex-col justify-between overflow-y-auto px-4 py-6 pt-safe pb-safe"
     >
       {/* Subtle Ambient Emerald & Champagne Particles */}
       <div className="pointer-events-none fixed inset-x-0 top-12 h-56 overflow-hidden">

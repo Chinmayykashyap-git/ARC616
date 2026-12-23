@@ -95,12 +95,12 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
 
           const arcColor =
             day.category === 'arm_priority'
-              ? '#D8B27C'
+              ? '#B8F5CE'
               : day.category === 'active_recovery' || day.category === 'complete_recovery'
-              ? '#3E655E'
+              ? '#314746'
               : day.category === 'posterior'
-              ? '#6EE7B7'
-              : '#34D399';
+              ? '#6CB893'
+              : '#8CE6AE';
 
           return (
             <g
@@ -121,11 +121,10 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
                 <path
                   d={describeArc(cx, cy, radius, startA, endA)}
                   fill="none"
-                  stroke={isCurrent ? '#A7F3D0' : '#D8B27C'}
-                  strokeWidth={strokeWidth + 7}
+                  stroke="#B8F5CE"
+                  strokeWidth={strokeWidth + 4}
                   strokeLinecap="butt"
-                  opacity={isCurrent ? 0.34 : 0.28}
-                  filter="url(#arcEmeraldGlow)"
+                  opacity={0.28}
                 />
               )}
 
@@ -143,8 +142,8 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
                 y={pos.y}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={isSelected || isCurrent ? '#06211D' : '#ECFAF6'}
-                fontFamily="JetBrains Mono, monospace"
+                fill={isSelected || isCurrent ? '#0C1B18' : '#F3F6F5'}
+                fontFamily="Inter, sans-serif"
                 fontWeight="700"
                 fontSize={compact ? 11 : 12}
               >
@@ -172,11 +171,11 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy - (compact ? 18 : 24)}
           textAnchor="middle"
-          fill="#D8B27C"
-          fontFamily="JetBrains Mono, monospace"
+          fill="#8CE6AE"
+          fontFamily="Inter, sans-serif"
           fontSize={compact ? 9 : 11}
           fontWeight="600"
-          letterSpacing="2"
+          letterSpacing="1.5"
         >
           CYCLE {currentCycleNumber}
         </text>
@@ -184,10 +183,10 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy + (compact ? 2 : 3)}
           textAnchor="middle"
-          fill="#ECFAF6"
-          fontFamily="Playfair Display, Georgia, serif"
-          fontSize={compact ? 19 : 25}
-          fontWeight="600"
+          fill="#F3F6F5"
+          fontFamily="Inter, sans-serif"
+          fontSize={compact ? 19 : 24}
+          fontWeight="700"
         >
           Day {selectedRoutine?.dayNumber ?? activeDayNumber}
         </text>
@@ -195,8 +194,8 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy + (compact ? 20 : 24)}
           textAnchor="middle"
-          fill={selectedRoutine?.category === 'arm_priority' ? '#D8B27C' : '#8EB0A8'}
-          fontFamily="Plus Jakarta Sans, sans-serif"
+          fill="#8A9B9A"
+          fontFamily="Inter, sans-serif"
           fontSize={compact ? 9.5 : 11}
           fontWeight="500"
         >
@@ -206,9 +205,9 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy + (compact ? 35 : 42)}
           textAnchor="middle"
-          fill="#8EB0A8"
-          fontFamily="JetBrains Mono, monospace"
-          fontSize={compact ? 8 : 9.5}
+          fill="#8A9B9A"
+          fontFamily="Inter, sans-serif"
+          fontSize={compact ? 8.5 : 9.5}
         >
           {completedDaysInCycle.size}/8 LOGGED
         </text>

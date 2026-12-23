@@ -201,7 +201,7 @@ export const DailyCheckInCard: React.FC<Props> = ({ focusField }) => {
               cy="24"
               r={ringR}
               fill="none"
-              stroke={stepPct >= 100 ? '#34D399' : '#D8B27C'}
+              stroke={stepPct >= 100 ? '#8CE6AE' : '#5F877B'}
               strokeWidth="4"
               strokeLinecap="round"
               strokeDasharray={ringCirc}

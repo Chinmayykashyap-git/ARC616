@@ -50,7 +50,7 @@ export const StickyRestTimer: React.FC = () => {
       style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       {!restTimer.expanded ? (
-        <div className="rounded-full bg-obsidian-light/95 backdrop-blur-2xl border border-mint-glow/35 shadow-arc-glow px-3 py-2 flex items-center justify-between gap-2">
+        <div className="rounded-full bg-obsidian-light border border-white/10 shadow-emerald-glow px-3 py-2 flex items-center justify-between gap-2">
           <button
             onClick={() => setRestTimerExpanded(true)}
             className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
@@ -103,7 +103,7 @@ export const StickyRestTimer: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="rounded-[28px] bg-obsidian-light/96 backdrop-blur-2xl border border-mint-glow/30 shadow-arc-glow p-5 space-y-4">
+        <div className="rounded-3xl bg-obsidian-light border border-white/10 shadow-emerald-glow p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[10px] font-mono uppercase text-asgard-gold tracking-[0.2em]">

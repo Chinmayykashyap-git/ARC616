@@ -62,8 +62,8 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
     (isRest
       ? showNextPreview && nextTrainingRoutine
         ? `Previewing ${nextTrainingRoutine.code}: ${nextTrainingRoutine.title}`
-        : 'Tissue readiness heatmap — tap any region to inspect'
-      : 'Tap any highlighted muscle to inspect exercises & sets');
+        : 'Tissue readiness heatmap — tap any region'
+      : 'Tap any muscle to inspect exercises & sets');
 
   const inspectedRole: 'Primary' | 'Secondary' | 'Recovery' = inspectedMuscle
     ? activeSummary.primary.includes(inspectedMuscle)
@@ -87,17 +87,11 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
 
   return (
     <>
-      <div className="arc-panel rounded-[26px] p-4 space-y-3">
-        {/* Card Header */}
+      <div className="arc-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-asgard-gold">
-              {isRest ? 'RECOVERY TELEMETRY' : 'TARGET ANATOMY'}
-            </div>
-            <h3 className="font-display font-semibold text-xl text-white leading-tight mt-0.5">
-              {resolvedTitle}
-            </h3>
-            <p className="text-[11px] text-titanium mt-0.5">{resolvedSubtitle}</p>
+            <h3 className="text-[15px] font-semibold text-white leading-tight">{resolvedTitle}</h3>
+            <p className="text-xs text-titanium mt-0.5">{resolvedSubtitle}</p>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -105,13 +99,13 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
               <button
                 type="button"
                 onClick={() => setShowNextPreview((v) => !v)}
-                className={`min-h-[34px] px-2.5 rounded-full text-[11px] font-mono border transition ${
+                className={`min-h-[32px] px-2.5 rounded-full text-xs font-medium transition ${
                   showNextPreview
-                    ? 'bg-mint-glow/20 border-mint-glow text-mint-glow'
-                    : 'bg-obsidian/70 border-mint-glow/20 text-titanium'
+                    ? 'bg-arc-cyan text-ink-dark font-semibold'
+                    : 'bg-obsidian-elevated text-titanium'
                 }`}
               >
-                {showNextPreview ? 'Recovery Map' : `Next ${nextTrainingRoutine.code}`}
+                {showNextPreview ? 'Recovery' : `Next ${nextTrainingRoutine.code}`}
               </button>
             )}
 
@@ -120,7 +114,7 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
                 type="button"
                 onClick={() => setCollapsed((c) => !c)}
                 aria-expanded={!collapsed}
-                className="min-h-[38px] px-3 rounded-full bg-obsidian/70 border border-mint-glow/20 text-xs font-mono text-mint-glow flex items-center gap-1 active:scale-95 transition"
+                className="min-h-[34px] px-3 rounded-full bg-obsidian-elevated text-xs font-medium text-arc-cyan flex items-center gap-1 active:scale-95 transition"
               >
                 {collapsed ? 'Show' : 'Hide'}
                 {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -129,7 +123,6 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
           </div>
         </div>
 
-        {/* Muscle Tag Pills (always visible even when collapsed for instant glanceability) */}
         {!activeSummary.isRecoveryDay && (activeSummary.primary.length > 0 || activeSummary.secondary.length > 0) && (
           <div className="flex flex-wrap gap-1.5">
             {activeSummary.primary.map((m) => (
@@ -137,7 +130,7 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
                 key={`p-${m}`}
                 type="button"
                 onClick={() => setInspectedMuscle(m)}
-                className="px-2.5 py-1 rounded-full bg-mint-deep/15 border border-mint-deep/50 text-[11px] font-medium text-mint-glow active:scale-95 transition"
+                className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs font-medium text-arc-cyan tabular-nums active:scale-95 transition"
               >
                 {MUSCLE_LABELS[m]}
                 {activeSummary.setsByMuscle[m] ? ` · ${activeSummary.setsByMuscle[m]}` : ''}
@@ -148,7 +141,7 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
                 key={`s-${m}`}
                 type="button"
                 onClick={() => setInspectedMuscle(m)}
-                className="px-2.5 py-1 rounded-full bg-asgard-gold/12 border border-asgard-gold/40 text-[11px] font-medium text-asgard-gold active:scale-95 transition"
+                className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs font-medium text-titanium active:scale-95 transition"
               >
                 {MUSCLE_LABELS[m]}
               </button>
@@ -156,7 +149,6 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
           </div>
         )}
 
-        {/* Compact Front & Rear SVG Silhouettes */}
         {!collapsed && (
           <div className="pt-1">
             <MuscleMapSVG
@@ -171,70 +163,67 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
         )}
       </div>
 
-      {/* Tap-to-Inspect Frosted Glass Bottom Sheet */}
+      {/* Matte Bottom Sheet Inspector */}
       {inspectedMuscle && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center p-0 sm:p-4"
           onClick={() => setInspectedMuscle(null)}
         >
           <div
             role="dialog"
             aria-label={`${MUSCLE_LABELS[inspectedMuscle]} Details`}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] bg-obsidian-light/95 backdrop-blur-2xl border-t sm:border border-mint-glow/20 p-5 pb-safe space-y-4 view-transition"
+            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-obsidian-light border-t sm:border border-white/[0.08] p-5 pb-safe space-y-4 view-transition"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase border ${
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                       inspectedRole === 'Primary'
-                        ? 'bg-mint-deep/20 border-mint-deep text-mint-glow'
-                        : inspectedRole === 'Secondary'
-                        ? 'bg-asgard-gold/20 border-asgard-gold text-asgard-gold'
-                        : 'bg-obsidian/80 border-mint-glow/20 text-titanium'
+                        ? 'bg-arc-cyan text-ink-dark'
+                        : 'bg-obsidian-elevated text-titanium-bright'
                     }`}
                   >
                     {inspectedRole}
                   </span>
                   {inspectedSets > 0 && (
-                    <span className="font-mono text-xs text-titanium">
+                    <span className="text-xs text-titanium tabular-nums">
                       {inspectedSets} {setsLabel.toLowerCase()} sets
                     </span>
                   )}
                 </div>
-                <h4 className="font-display font-semibold text-2xl text-white mt-1">
+                <h4 className="text-lg font-semibold text-white mt-1.5">
                   {MUSCLE_LABELS[inspectedMuscle]}
                 </h4>
               </div>
               <button
                 type="button"
                 onClick={() => setInspectedMuscle(null)}
-                className="w-10 h-10 rounded-full bg-obsidian/80 border border-mint-glow/15 flex items-center justify-center text-titanium"
+                className="w-9 h-9 rounded-full bg-obsidian-elevated flex items-center justify-center text-titanium"
                 aria-label="Close muscle inspector"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Last Trained & Recovery Telemetry */}
             {inspectedTelemetry && (
-              <div className="grid grid-cols-2 gap-2.5 font-mono">
-                <div className="rounded-2xl bg-obsidian/70 border border-mint-glow/12 p-3">
-                  <div className="text-[10px] text-titanium uppercase">Last Trained</div>
+              <div className="grid grid-cols-2 gap-2.5 tabular-nums">
+                <div className="rounded-xl bg-obsidian-elevated p-3">
+                  <div className="text-[11px] text-titanium">Last Trained</div>
                   <div className="text-xs font-semibold text-white mt-1">
                     {formatLastTrained(inspectedTelemetry.hoursSinceLastTrained)}
                   </div>
                 </div>
-                <div className="rounded-2xl bg-obsidian/70 border border-mint-glow/12 p-3">
-                  <div className="text-[10px] text-titanium uppercase">Est. Recovery</div>
+                <div className="rounded-xl bg-obsidian-elevated p-3">
+                  <div className="text-[11px] text-titanium">Est. Recovery</div>
                   <div
                     className={`text-sm font-bold mt-0.5 ${
                       inspectedTelemetry.recoveryPct >= 80
                         ? 'text-arc-cyan'
                         : inspectedTelemetry.recoveryPct >= 50
-                        ? 'text-asgard-gold'
-                        : 'text-rose-300'
+                        ? 'text-white'
+                        : 'text-stark-crimson'
                     }`}
                   >
                     {inspectedTelemetry.recoveryPct}%
@@ -243,28 +232,23 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
               </div>
             )}
 
-            {/* Exercises Hitting This Muscle */}
             <div className="space-y-2">
-              <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-titanium">
+              <div className="text-xs font-medium text-titanium">
                 {inspectedHits.length > 0
                   ? `Exercises (${setsLabel})`
-                  : 'Not Directly Scheduled This Session'}
+                  : 'Not directly scheduled this session'}
               </div>
               {inspectedHits.length > 0 ? (
-                <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                <div className="divide-y divide-white/[0.06] max-h-44 overflow-y-auto">
                   {inspectedHits.map((hit) => (
                     <div
                       key={`${hit.exerciseId}-${hit.role}`}
-                      className="rounded-xl bg-obsidian/70 border border-mint-glow/12 px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                      className="py-2.5 flex items-center justify-between gap-2 text-xs"
                     >
                       <span className="text-white font-medium truncate">{hit.exerciseName}</span>
-                      <div className="flex items-center gap-2 shrink-0 font-mono">
-                        <span
-                          className={
-                            hit.role === 'primary' ? 'text-mint-glow text-[10px]' : 'text-asgard-gold text-[10px]'
-                          }
-                        >
-                          {hit.role === 'primary' ? 'PRI' : 'SEC'}
+                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                        <span className={hit.role === 'primary' ? 'text-arc-cyan' : 'text-titanium'}>
+                          {hit.role === 'primary' ? 'Primary' : 'Secondary'}
                         </span>
                         <span className="text-white font-semibold">{hit.sets} sets</span>
                       </div>
@@ -274,8 +258,8 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
               ) : (
                 <p className="text-xs text-titanium leading-relaxed">
                   {inspectedTelemetry && inspectedTelemetry.recoveryPct >= 80
-                    ? 'Fully recovered and ready for its next ARC 616 microcycle stimulus.'
-                    : 'Currently recovering from recent training load.'}
+                    ? 'Recovered and ready for its next ARC 616 stimulus.'
+                    : 'Currently recovering from recent training volume.'}
                 </p>
               )}
             </div>

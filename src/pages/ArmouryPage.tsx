@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeftRight, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, ChevronUp, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { EquipmentType, Exercise, MuscleGroup } from '../types';
 import { ALL_MUSCLES, MUSCLE_LABELS } from '../services/calculations';
@@ -58,43 +58,43 @@ export const ArmouryPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* Search + Add Custom Bar */}
+    <div className="space-y-4">
+      {/* Clean Dark Pill Search Bar (#1E2C2E, rounded-full) */}
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-titanium absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-titanium absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search 48+ exercises or gear…"
-            className="w-full min-h-[48px] pl-9 pr-3 rounded-2xl bg-obsidian-light border border-armour-green text-sm text-white placeholder:text-titanium/60 focus:outline-none focus:border-arc-cyan"
+            placeholder="Search exercises or equipment"
+            className="w-full min-h-[46px] pl-10 pr-4 rounded-full bg-[#1E2C2E] text-sm text-white placeholder:text-titanium focus:outline-none focus:ring-1 focus:ring-arc-cyan"
           />
         </div>
         <button
           onClick={() => setShowAdd(true)}
-          className="min-w-[48px] min-h-[48px] px-3 rounded-2xl bg-arc-cyan text-obsidian font-display font-bold text-sm flex items-center gap-1 shrink-0"
+          className="min-w-[46px] min-h-[46px] px-4 rounded-full bg-arc-cyan text-ink-dark font-semibold text-sm flex items-center gap-1 shrink-0 active:scale-95 transition"
         >
           <Plus className="w-4 h-4" /> New
         </button>
       </div>
 
-      {/* Filters */}
+      {/* Filter Pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
         <button
           onClick={() => setElbowOnly((v) => !v)}
-          className={`min-h-[38px] px-3 rounded-full text-xs font-mono whitespace-nowrap border flex items-center gap-1 ${
+          className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap flex items-center gap-1 transition ${
             elbowOnly
-              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-              : 'bg-obsidian border-armour-green/60 text-titanium'
+              ? 'bg-arc-cyan text-ink-dark font-semibold'
+              : 'bg-obsidian-elevated text-titanium'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" /> Elbow-Safe
         </button>
         <button
           onClick={() => setMuscleFilter('all')}
-          className={`min-h-[38px] px-3 rounded-full text-xs font-mono whitespace-nowrap border ${
-            muscleFilter === 'all' ? 'bg-arc-cyan text-obsidian border-arc-cyan font-bold' : 'bg-obsidian border-armour-green/60 text-titanium'
+          className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap transition ${
+            muscleFilter === 'all' ? 'bg-arc-cyan text-ink-dark font-semibold' : 'bg-obsidian-elevated text-titanium'
           }`}
         >
           All ({exercises.length})
@@ -103,10 +103,10 @@ export const ArmouryPage: React.FC = () => {
           <button
             key={m}
             onClick={() => setMuscleFilter(m)}
-            className={`min-h-[38px] px-3 rounded-full text-xs font-mono whitespace-nowrap border ${
+            className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap transition ${
               muscleFilter === m
-                ? 'bg-doom-emerald border-arc-cyan text-arc-cyan font-bold'
-                : 'bg-obsidian border-armour-green/60 text-titanium'
+                ? 'bg-arc-cyan text-ink-dark font-semibold'
+                : 'bg-obsidian-elevated text-titanium'
             }`}
           >
             {MUSCLE_LABELS[m]}
@@ -114,54 +114,44 @@ export const ArmouryPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Exercise Cards */}
-      <div className="space-y-2">
+      {/* Clean Rows Separated by Whitespace (No Nested Boxed Cards) */}
+      <div className="divide-y divide-white/[0.06]">
         {filtered.map((ex) => {
           const isOpen = expandedId === ex.id;
           return (
-            <div key={ex.id} className="arc-panel rounded-2xl p-3 space-y-2">
+            <div key={ex.id} className="py-3.5 space-y-2.5">
               <button
                 onClick={() => setExpandedId(isOpen ? null : ex.id)}
-                className="w-full text-left flex items-start justify-between gap-2"
+                className="w-full text-left flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <div className="font-semibold text-sm text-white leading-tight">{ex.name}</div>
-                  <div className="flex flex-wrap gap-1.5 mt-1 text-[10px] font-mono">
-                    <span className="px-1.5 py-0.5 rounded bg-obsidian border border-armour-green/60 text-arc-cyan">
-                      {ex.equipment}
-                    </span>
-                    {ex.primaryMuscles.map((m) => (
-                      <span
-                        key={m}
-                        className="px-1.5 py-0.5 rounded bg-doom-emerald/50 border border-armour-green text-asgard-gold"
-                      >
-                        {MUSCLE_LABELS[m]}
-                      </span>
-                    ))}
-                    {ex.elbowFriendly && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Elbow-Safe</span>
-                    )}
+                  <div className="font-medium text-sm text-titanium-bright">{ex.name}</div>
+                  <div className="text-xs text-titanium mt-0.5 truncate">
+                    {ex.equipment} · {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+                    {ex.elbowFriendly ? ' · Elbow-safe' : ''}
                   </div>
                 </div>
-                <span className="text-[10px] font-mono text-titanium shrink-0">{isOpen ? 'HIDE' : 'CUES'}</span>
+                <span className="text-titanium shrink-0">
+                  {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
               </button>
 
               {isOpen && (
-                <div className="pt-2 border-t border-armour-green/40 space-y-2.5 text-xs">
+                <div className="pl-1 space-y-3 text-xs">
                   <div className="space-y-1">
-                    <div className="text-[10px] font-mono uppercase text-arc-cyan">Execution Cues</div>
+                    <div className="text-[11px] font-medium text-arc-cyan">Form Cues</div>
                     {ex.cues.map((c) => (
-                      <div key={c} className="text-titanium-bright flex gap-1.5">
-                        <span className="text-asgard-gold">•</span>
+                      <div key={c} className="text-titanium flex gap-2 leading-relaxed">
+                        <span>·</span>
                         <span>{c}</span>
                       </div>
                     ))}
                   </div>
 
                   {ex.substitutions.length > 0 && (
-                    <div className="space-y-1">
-                      <div className="text-[10px] font-mono uppercase text-asgard-gold flex items-center gap-1">
-                        <ArrowLeftRight className="w-3 h-3" /> Smart Substitutions
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-titanium flex items-center gap-1">
+                        <ArrowLeftRight className="w-3 h-3" /> Substitutions
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {ex.substitutions.map((sid) => {
@@ -170,7 +160,7 @@ export const ArmouryPage: React.FC = () => {
                           return (
                             <span
                               key={sid}
-                              className="px-2 py-1 rounded-lg bg-obsidian border border-asgard-gold/40 text-[11px] text-white"
+                              className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs text-titanium-bright"
                             >
                               {sub.name}
                             </span>
@@ -188,33 +178,33 @@ export const ArmouryPage: React.FC = () => {
 
       {/* Add Custom Exercise Sheet */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center">
           <form
             onSubmit={createCustomExercise}
-            className="w-full max-w-2xl rounded-t-3xl bg-obsidian-light border-t border-armour-green p-4 pb-safe space-y-3"
+            className="w-full max-w-2xl rounded-t-3xl bg-obsidian-light border-t border-white/[0.08] p-5 pb-safe space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-xl text-white">ADD CUSTOM EXERCISE</h3>
+              <h3 className="text-lg font-semibold text-white">Add Custom Exercise</h3>
               <button
                 type="button"
                 onClick={() => setShowAdd(false)}
-                className="touch-target rounded-xl bg-obsidian border border-armour-green/60 flex items-center justify-center text-titanium"
+                className="w-9 h-9 rounded-full bg-obsidian-elevated flex items-center justify-center text-titanium"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
             <input
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Exercise Name (e.g., Cable Rope Hammer Curl)"
-              className="w-full min-h-[48px] px-3 rounded-xl bg-obsidian border border-armour-green text-sm text-white"
+              placeholder="Exercise name"
+              className="w-full min-h-[46px] px-3.5 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-sm text-white"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={newPrimary}
                 onChange={(e) => setNewPrimary(e.target.value as MuscleGroup)}
-                className="min-h-[48px] px-3 rounded-xl bg-obsidian border border-armour-green text-xs text-white"
+                className="min-h-[46px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-xs text-white"
               >
                 {ALL_MUSCLES.map((m) => (
                   <option key={m} value={m}>
@@ -225,7 +215,7 @@ export const ArmouryPage: React.FC = () => {
               <select
                 value={newEquipment}
                 onChange={(e) => setNewEquipment(e.target.value as EquipmentType)}
-                className="min-h-[48px] px-3 rounded-xl bg-obsidian border border-armour-green text-xs text-white"
+                className="min-h-[46px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-xs text-white"
               >
                 {EQUIPMENTS.map((eq) => (
                   <option key={eq} value={eq}>
@@ -238,13 +228,13 @@ export const ArmouryPage: React.FC = () => {
               value={newCue}
               onChange={(e) => setNewCue(e.target.value)}
               placeholder="Key technical form cue"
-              className="w-full min-h-[48px] px-3 rounded-xl bg-obsidian border border-armour-green text-sm text-white"
+              className="w-full min-h-[46px] px-3.5 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-sm text-white"
             />
             <button
               type="submit"
-              className="w-full min-h-[52px] rounded-2xl bg-arc-cyan text-obsidian font-display font-bold text-lg"
+              className="w-full min-h-[48px] rounded-xl bg-arc-cyan text-ink-dark font-semibold text-sm"
             >
-              SAVE TO ARMOURY
+              Save Exercise
             </button>
           </form>
         </div>

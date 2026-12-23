@@ -78,7 +78,7 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               cy="100"
               r={protR}
               fill="none"
-              stroke="#D8B27C"
+              stroke="#5F877B"
               strokeWidth="7"
               strokeLinecap="round"
               strokeDasharray={protCirc}
@@ -107,8 +107,8 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               x="100"
               y="92"
               textAnchor="middle"
-              fill="#ECFAF6"
-              fontFamily="JetBrains Mono, monospace"
+              fill="#F3F6F5"
+              fontFamily="Inter, sans-serif"
               fontWeight="700"
               fontSize="21"
             >
@@ -118,8 +118,8 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               x="100"
               y="108"
               textAnchor="middle"
-              fill="#A7F3D0"
-              fontFamily="JetBrains Mono, monospace"
+              fill="#8CE6AE"
+              fontFamily="Inter, sans-serif"
               fontSize="10"
               fontWeight="600"
             >
@@ -129,8 +129,8 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               x="100"
               y="123"
               textAnchor="middle"
-              fill="#D8B27C"
-              fontFamily="JetBrains Mono, monospace"
+              fill="#8A9B9A"
+              fontFamily="Inter, sans-serif"
               fontSize="9.5"
             >
               {pctComplete}% GOAL

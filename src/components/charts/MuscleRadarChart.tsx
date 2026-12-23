@@ -71,15 +71,15 @@ export const MuscleRadarChart: React.FC<Props> = ({ routines, workouts, sets, ex
             <PolarRadiusAxis tick={{ fill: '#AAB2B7', fontSize: 9 }} />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#0B1618',
-                border: '1px solid #1B5545',
+                backgroundColor: '#111B1C',
+                border: '1px solid rgba(255,255,255,0.08)',
                 borderRadius: 12,
                 fontSize: 11,
-                fontFamily: 'JetBrains Mono',
+                fontFamily: 'Inter',
               }}
             />
-            <Radar name="ARC 616 Plan" dataKey="planned" stroke="#D8B27C" fill="#D8B27C" fillOpacity={0.22} />
-            <Radar name="Logged Sets" dataKey="logged" stroke="#34D399" fill="#A7F3D0" fillOpacity={0.34} />
+            <Radar name="ARC 616 Plan" dataKey="planned" stroke="#5F877B" fill="#5F877B" fillOpacity={0.22} />
+            <Radar name="Logged Sets" dataKey="logged" stroke="#8CE6AE" fill="#8CE6AE" fillOpacity={0.32} />
           </RadarChart>
         </ResponsiveContainer>
       </div>

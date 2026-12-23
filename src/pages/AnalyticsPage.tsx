@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
-  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -63,7 +62,6 @@ export const AnalyticsPage: React.FC = () => {
     return within.length > 0 ? within : recoveryLog.slice(-windowDays);
   }, [nowMs, recoveryLog, windowDays]);
 
-  // Editorial Rounded Vertical Bar Overview matching Week / Month / Cycle segmented toggle
   const overviewBars = useMemo(() => {
     if (timeWindow === 'cycle') {
       const cycleWorkouts = workouts.filter((w) => w.cycleNumber === profile.currentCycleNumber);
@@ -117,28 +115,23 @@ export const AnalyticsPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-2">
-        <div>
-          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-asgard-gold">
-            TELEMETRY & PROGRESS
-          </div>
-          <h1 className="font-display font-semibold text-3xl text-white leading-tight">Analytics</h1>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold text-white">Analytics</h1>
         {workouts.length === 0 && (
           <button
             onClick={loadDemoTelemetry}
-            className="min-h-[38px] px-3 rounded-full arc-panel text-[11px] font-mono text-mint-glow shrink-0 active:scale-95"
+            className="min-h-[36px] px-3 rounded-full bg-obsidian-elevated text-xs font-medium text-arc-cyan shrink-0 active:scale-95"
           >
             Seed Demo
           </button>
         )}
       </div>
 
-      {/* Segmented Pill Toggles: Week / Month / Cycle */}
+      {/* Clean Matte Segmented Pill Switcher (#203032) */}
       <div
         role="tablist"
         aria-label="Analytics Timeframe"
-        className="grid grid-cols-3 p-1 rounded-full bg-obsidian/75 border border-mint-glow/15"
+        className="grid grid-cols-3 p-1 rounded-full bg-obsidian-elevated"
       >
         {(
           [
@@ -152,9 +145,9 @@ export const AnalyticsPage: React.FC = () => {
             role="tab"
             aria-selected={timeWindow === tab.id}
             onClick={() => setTimeWindow(tab.id)}
-            className={`min-h-[42px] rounded-full text-xs font-semibold transition ${
+            className={`min-h-[38px] rounded-full text-xs font-semibold transition ${
               timeWindow === tab.id
-                ? 'bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark shadow-mint-glow'
+                ? 'bg-arc-cyan text-ink-dark'
                 : 'text-titanium hover:text-white'
             }`}
           >
@@ -163,64 +156,62 @@ export const AnalyticsPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Editorial Rounded Vertical Bar Summary Card */}
-      <div className="arc-panel rounded-[26px] p-4 space-y-3">
+      {/* Rounded Vertical Bar Chart (Solid #8CE6AE on #182526, Zero Heavy Gridlines) */}
+      <div className="arc-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-baseline justify-between gap-2">
           <div>
-            <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-titanium">
-              {timeWindow === 'week' ? '7-Day Output' : timeWindow === 'month' ? 'Monthly Output' : 'ARC 616 Cycle Output'}
+            <div className="text-xs text-titanium">
+              {timeWindow === 'week' ? '7-Day Volume' : timeWindow === 'month' ? 'Monthly Volume' : 'ARC 616 Cycle Volume'}
             </div>
-            <div className="font-mono font-bold text-2xl text-white tabular-nums mt-0.5">
-              {totalOverviewVol.toLocaleString()} <span className="text-sm text-mint-glow">{unit}</span>
+            <div className="text-2xl font-bold text-white tabular-nums mt-0.5">
+              {totalOverviewVol.toLocaleString()} <span className="text-sm font-medium text-arc-cyan">{unit}</span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-asgard-gold/15 border border-asgard-gold/35 font-mono text-xs text-asgard-gold">
+          <span className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs font-medium text-titanium-bright tabular-nums">
             {totalOverviewSets} sets
           </span>
         </div>
 
         <div className="h-[185px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={overviewBars} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
-              <CartesianGrid stroke="rgba(167,243,208,0.10)" strokeDasharray="3 3" vertical={false} />
+            <BarChart data={overviewBars} margin={{ top: 8, right: 4, left: -24, bottom: 0 }}>
               <XAxis
                 dataKey="label"
-                tick={{ fill: '#8EB0A8', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                tick={{ fill: '#8A9B9A', fontSize: 11, fontFamily: 'Inter' }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fill: '#8EB0A8', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
-                cursor={{ fill: 'rgba(167,243,208,0.06)' }}
+                cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                 contentStyle={{
-                  backgroundColor: '#061816',
-                  border: '1px solid rgba(167,243,208,0.22)',
-                  borderRadius: 14,
-                  fontSize: 11,
-                  fontFamily: 'JetBrains Mono',
+                  backgroundColor: '#111B1C',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  borderRadius: 12,
+                  fontSize: 12,
+                  fontFamily: 'Inter',
                 }}
               />
-              <Bar dataKey="volume" name={`Volume (${unit})`} fill="#A7F3D0" radius={[10, 10, 4, 4]} maxBarSize={22} />
-              <Bar dataKey="sets" name="Hard Sets" fill="#D8B27C" radius={[10, 10, 4, 4]} maxBarSize={14} />
+              <Bar dataKey="volume" name={`Volume (${unit})`} fill="#8CE6AE" radius={[8, 8, 4, 4]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Category Filter Chips */}
+      {/* Category Filter Pills */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
         {chips.map((c) => (
           <button
             key={c.id}
             onClick={() => setFilter(c.id)}
-            className={`min-h-[38px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+            className={`min-h-[36px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
               filter === c.id
-                ? 'bg-doom-emerald border-mint-glow/50 text-mint-glow'
-                : 'bg-obsidian/65 border-mint-glow/12 text-titanium'
+                ? 'bg-arc-cyan text-ink-dark font-semibold'
+                : 'bg-obsidian-elevated text-titanium hover:text-white'
             }`}
           >
             {c.label}

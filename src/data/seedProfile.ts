@@ -1,4 +1,4 @@
-import { UserProfile } from '../types';
+import { ActivityLevel, UserProfile } from '../types';
 import { generateUUID } from '../db/database';
 
 export interface OnboardingPayload {
@@ -6,6 +6,9 @@ export interface OnboardingPayload {
   avatarInitials?: string;
   avatarDataUrl?: string;
   defaultUnit: 'kg' | 'lb';
+  age: number;
+  sex: 'Male' | 'Female';
+  activityLevel: ActivityLevel;
   startingWeightKg: number;
   targetWeightKg: number;
   heightCm: number;
@@ -16,17 +19,17 @@ export interface OnboardingPayload {
   weekendStepTarget: number;
 }
 
+/**
+ * Derives initials strictly from the user's own entered name.
+ * Returns empty string when empty so UI renders a neutral user silhouette icon.
+ */
 export function deriveInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'A6';
+  if (parts.length === 0) return '';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-/**
- * Blank shell profile used only before onboarding completes so types stay strict
- * with zero hardcoded personal details.
- */
 export function createEmptyUserProfile(): UserProfile {
   const now = new Date().toISOString();
   const today = now.slice(0, 10);
@@ -38,6 +41,9 @@ export function createEmptyUserProfile(): UserProfile {
     athleteName: '',
     avatarInitials: '',
     onboardingCompleted: false,
+    age: 0,
+    sex: 'Male',
+    activityLevel: 'moderate',
     heightCm: 0,
     startingWeightKg: 0,
     targetWeightKg: 0,
@@ -75,6 +81,9 @@ export function buildProfileFromOnboarding(input: OnboardingPayload): UserProfil
     avatarInitials: (input.avatarInitials || deriveInitials(cleanName)).slice(0, 2).toUpperCase(),
     avatarDataUrl: input.avatarDataUrl,
     onboardingCompleted: true,
+    age: input.age,
+    sex: input.sex,
+    activityLevel: input.activityLevel,
     heightCm: input.heightCm,
     startingWeightKg: input.startingWeightKg,
     targetWeightKg: input.targetWeightKg,

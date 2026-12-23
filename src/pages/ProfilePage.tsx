@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -11,18 +11,24 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  User,
   Utensils,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DietComparisonView } from '../components/comparisons/DietComparisonView';
 import { PhysiqueComparisonView } from '../components/comparisons/PhysiqueComparisonView';
 import {
+  ACTIVITY_OPTIONS,
+  calculateBMR,
+  calculateTDEE,
   fromDisplayWeight,
   getAutoAdjustedCalorieTarget,
+  getBodyProfile,
   toDisplayWeight,
 } from '../services/calculations';
 import { deriveInitials } from '../data/seedProfile';
 import { generateUUID } from '../db/database';
+import { ActivityLevel } from '../types';
 
 export const ProfilePage: React.FC = () => {
   const {
@@ -43,8 +49,10 @@ export const ProfilePage: React.FC = () => {
 
   const [unit, setUnit] = useState<'kg' | 'lb'>(profile.defaultUnit || 'kg');
   const [athleteName, setAthleteName] = useState(profile.athleteName);
-  const [avatarInitials, setAvatarInitials] = useState(profile.avatarInitials || deriveInitials(profile.athleteName));
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(profile.avatarDataUrl);
+  const [age, setAge] = useState(profile.age || 25);
+  const [sex, setSex] = useState<'Male' | 'Female'>(profile.sex === 'Female' ? 'Female' : 'Male');
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(profile.activityLevel || 'moderate');
   const [heightCm, setHeightCm] = useState(profile.heightCm);
   const [startingWeightDisplay, setStartingWeightDisplay] = useState(
     toDisplayWeight(profile.startingWeightKg, profile.defaultUnit || 'kg')
@@ -59,7 +67,6 @@ export const ProfilePage: React.FC = () => {
   const [weekdayStepTarget, setWeekdayStepTarget] = useState(profile.weekdayStepTarget);
   const [weekendStepTarget, setWeekendStepTarget] = useState(profile.weekendStepTarget);
 
-  // Body Tape Logger
   const [mDate, setMDate] = useState(new Date().toISOString().slice(0, 10));
   const [mWeight, setMWeight] = useState(
     toDisplayWeight(latestWeightKg || profile.startingWeightKg, profile.defaultUnit || 'kg')
@@ -70,21 +77,22 @@ export const ProfilePage: React.FC = () => {
   const [mThighs, setMThighs] = useState('');
   const [mCalves, setMCalves] = useState('');
 
-  // Custom Meal Builder
   const [mealName, setMealName] = useState('');
   const [mealItems, setMealItems] = useState('');
   const [mealCal, setMealCal] = useState('');
   const [mealProt, setMealProt] = useState('');
 
-  // Progress photo metadata (Google Drive refs only)
   const [photoPose, setPhotoPose] = useState<'front' | 'side' | 'back' | 'arms_double_bicep'>('front');
   const [driveUrl, setDriveUrl] = useState('');
   const [photoNotes, setPhotoNotes] = useState('');
 
-  // Reset confirmation modal
   const [confirmReset, setConfirmReset] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
+  const liveWeightKg = latestWeightKg > 0 ? latestWeightKg : fromDisplayWeight(startingWeightDisplay, unit);
+  const liveBMR = useMemo(() => calculateBMR(liveWeightKg, heightCm, age, sex), [age, heightCm, liveWeightKg, sex]);
+  const liveTDEE = useMemo(() => calculateTDEE(liveBMR, activityLevel), [activityLevel, liveBMR]);
+  const bodyProfile = useMemo(() => getBodyProfile(liveWeightKg, heightCm, liveBMR), [heightCm, liveBMR, liveWeightKg]);
   const adjustedCal = getAutoAdjustedCalorieTarget(
     {
       ...profile,
@@ -92,7 +100,7 @@ export const ProfilePage: React.FC = () => {
       autoAdjustCalories,
       startingWeightKg: fromDisplayWeight(startingWeightDisplay, unit),
     },
-    latestWeightKg || fromDisplayWeight(startingWeightDisplay, unit)
+    liveWeightKg
   );
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -140,11 +148,15 @@ export const ProfilePage: React.FC = () => {
 
   const saveProfileForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = athleteName.trim() || 'Athlete';
     await updateProfile({
-      athleteName: athleteName.trim() || 'Athlete',
-      avatarInitials: (avatarInitials.trim() || deriveInitials(athleteName)).slice(0, 2).toUpperCase(),
+      athleteName: cleanName,
+      avatarInitials: deriveInitials(cleanName),
       avatarDataUrl,
       defaultUnit: unit,
+      age,
+      sex,
+      activityLevel,
       heightCm,
       startingWeightKg: fromDisplayWeight(startingWeightDisplay, unit),
       targetWeightKg: fromDisplayWeight(targetWeightDisplay, unit),
@@ -221,159 +233,200 @@ export const ProfilePage: React.FC = () => {
     await updateProfile({ dietSwaps: updated });
   };
 
+  const initials = deriveInitials(athleteName);
+
   return (
     <div className="space-y-4">
-      {/* Edit Profile Card */}
-      <form onSubmit={saveProfileForm} className="arc-panel rounded-[26px] p-4 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
+      {/* Live BMR & Body Profile Summary Strip */}
+      <div className="arc-panel rounded-2xl p-4 space-y-2.5">
+        <div className="flex items-center justify-between">
           <div>
-            <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-asgard-gold">EDIT PROFILE</div>
-            <h2 className="font-display font-semibold text-2xl text-white">Identity & Targets</h2>
+            <div className="text-xs text-titanium">Inbuilt Energy Profile</div>
+            <div className="text-base font-semibold text-white">{bodyProfile.label}</div>
           </div>
-          <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-doom-emerald/70 border border-mint-glow/25 text-mint-glow">
-            {adjustedCal} kcal/day
+          <span className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs font-medium text-arc-cyan tabular-nums">
+            BMI {bodyProfile.bmi || '—'}
           </span>
         </div>
+        <div className="grid grid-cols-3 gap-2 pt-1 tabular-nums">
+          <div className="rounded-xl bg-obsidian-elevated px-3 py-2">
+            <div className="text-[11px] text-titanium">BMR</div>
+            <div className="text-sm font-semibold text-white">{liveBMR > 0 ? liveBMR.toLocaleString() : '—'}</div>
+          </div>
+          <div className="rounded-xl bg-obsidian-elevated px-3 py-2">
+            <div className="text-[11px] text-titanium">TDEE</div>
+            <div className="text-sm font-semibold text-arc-cyan">{liveTDEE > 0 ? liveTDEE.toLocaleString() : '—'}</div>
+          </div>
+          <div className="rounded-xl bg-obsidian-elevated px-3 py-2">
+            <div className="text-[11px] text-titanium">Target</div>
+            <div className="text-sm font-semibold text-white">{adjustedCal} kcal</div>
+          </div>
+        </div>
+      </div>
 
-        {/* Avatar & Unit Row */}
+      {/* Edit Profile Form */}
+      <form onSubmit={saveProfileForm} className="arc-panel rounded-2xl p-4 space-y-3.5">
+        <h2 className="text-base font-semibold text-white">Edit Profile & Targets</h2>
+
         <div className="flex items-center gap-3.5">
           <button
             type="button"
             onClick={() => photoInputRef.current?.click()}
-            className="relative w-14 h-14 rounded-full bg-doom-emerald border border-mint-glow/30 flex items-center justify-center overflow-hidden shrink-0"
+            className="relative w-14 h-14 rounded-full bg-obsidian-elevated border border-white/10 flex items-center justify-center overflow-hidden shrink-0"
             aria-label="Change avatar photo"
           >
             {avatarDataUrl ? (
               <img src={avatarDataUrl} alt="" className="w-full h-full object-cover" />
+            ) : initials ? (
+              <span className="text-base font-semibold text-white">{initials}</span>
             ) : (
-              <span className="font-display font-semibold text-lg text-mint-glow">{avatarInitials}</span>
+              <User className="w-6 h-6 text-titanium" />
             )}
-            <span className="absolute bottom-0 inset-x-0 bg-obsidian/70 py-0.5 flex justify-center">
-              <Camera className="w-3 h-3 text-mint-glow" />
+            <span className="absolute bottom-0 inset-x-0 bg-obsidian/75 py-0.5 flex justify-center">
+              <Camera className="w-3 h-3 text-arc-cyan" />
             </span>
           </button>
           <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
 
           <div className="flex-1 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => switchUnit('kg')}
-              className={`min-h-[42px] rounded-xl font-mono text-xs font-semibold border ${
-                unit === 'kg'
-                  ? 'bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark border-mint-glow'
-                  : 'bg-obsidian/70 border-armour-green text-titanium'
-              }`}
-            >
-              Kilograms (kg)
-            </button>
-            <button
-              type="button"
-              onClick={() => switchUnit('lb')}
-              className={`min-h-[42px] rounded-xl font-mono text-xs font-semibold border ${
-                unit === 'lb'
-                  ? 'bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark border-mint-glow'
-                  : 'bg-obsidian/70 border-armour-green text-titanium'
-              }`}
-            >
-              Pounds (lb)
-            </button>
+            {(['kg', 'lb'] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => switchUnit(u)}
+                className={`min-h-[42px] rounded-xl text-xs font-medium border ${
+                  unit === u
+                    ? 'bg-arc-cyan text-ink-dark border-arc-cyan font-semibold'
+                    : 'bg-obsidian-elevated border-white/[0.06] text-titanium'
+                }`}
+              >
+                {u === 'kg' ? 'Kilograms (kg)' : 'Pounds (lb)'}
+              </button>
+            ))}
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-xs">
-          <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">NAME</span>
+          <label className="col-span-2 space-y-1">
+            <span className="text-titanium">Name</span>
             <input
               value={athleteName}
               onChange={(e) => setAthleteName(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white focus:outline-none focus:border-arc-cyan"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">INITIALS</span>
+            <span className="text-titanium">Age</span>
             <input
-              maxLength={2}
-              value={avatarInitials}
-              onChange={(e) => setAvatarInitials(e.target.value.toUpperCase())}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white uppercase"
+              type="number"
+              min={13}
+              max={100}
+              value={age}
+              onChange={(e) => setAge(Number(e.target.value) || 25)}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">START WEIGHT ({unit})</span>
+            <span className="text-titanium">Biological Sex</span>
+            <select
+              value={sex}
+              onChange={(e) => setSex(e.target.value as 'Male' | 'Female')}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white"
+            >
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </label>
+          <label className="col-span-2 space-y-1">
+            <span className="text-titanium">Activity Level</span>
+            <select
+              value={activityLevel}
+              onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white"
+            >
+              {ACTIVITY_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label} — {opt.description}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-titanium">Start Weight ({unit})</span>
             <input
               type="number"
               step="0.1"
               value={startingWeightDisplay}
               onChange={(e) => setStartingWeightDisplay(parseFloat(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">TARGET WEIGHT ({unit})</span>
+            <span className="text-titanium">Target Weight ({unit})</span>
             <input
               type="number"
               step="0.1"
               value={targetWeightDisplay}
               onChange={(e) => setTargetWeightDisplay(parseFloat(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-mint-glow"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-arc-cyan tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">HEIGHT (CM)</span>
+            <span className="text-titanium">Height (cm)</span>
             <input
               type="number"
               value={heightCm}
               onChange={(e) => setHeightCm(Number(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">TARGET DATE</span>
+            <span className="text-titanium">Target Date</span>
             <input
               type="date"
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">DAILY CALORIES</span>
+            <span className="text-titanium">Daily Calories</span>
             <input
               type="number"
               step="50"
               value={dailyCalorieTarget}
               onChange={(e) => setDailyCalorieTarget(Number(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">DAILY PROTEIN (g)</span>
+            <span className="text-titanium">Daily Protein (g)</span>
             <input
               type="number"
               step="5"
               value={proteinTargetMin}
               onChange={(e) => setProteinTargetMin(Number(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-asgard-gold"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">WEEKDAY STEPS</span>
+            <span className="text-titanium">Weekday Steps</span>
             <input
               type="number"
               step="500"
               value={weekdayStepTarget}
               onChange={(e) => setWeekdayStepTarget(Number(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] font-mono text-titanium">WEEKEND STEPS</span>
+            <span className="text-titanium">Weekend Steps</span>
             <input
               type="number"
               step="500"
               value={weekendStepTarget}
               onChange={(e) => setWeekendStepTarget(Number(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
             />
           </label>
         </div>
@@ -381,105 +434,105 @@ export const ProfilePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setAutoAdjustCalories((v) => !v)}
-          className={`w-full min-h-[44px] px-3 rounded-xl border text-xs font-mono flex items-center justify-between ${
+          className={`w-full min-h-[44px] px-3.5 rounded-xl border text-xs flex items-center justify-between ${
             autoAdjustCalories
-              ? 'bg-doom-emerald/60 border-mint-glow/40 text-mint-glow'
-              : 'bg-obsidian/70 border-armour-green text-titanium'
+              ? 'bg-obsidian-elevated border-arc-cyan/40 text-arc-cyan'
+              : 'bg-obsidian-elevated border-white/[0.06] text-titanium'
           }`}
         >
-          <span>Auto-Adjust Calorie Ceiling as Weight Drops</span>
-          <strong>{autoAdjustCalories ? 'ON' : 'OFF'}</strong>
+          <span>Auto-adjust calorie ceiling as weight drops</span>
+          <strong className="font-semibold">{autoAdjustCalories ? 'On' : 'Off'}</strong>
         </button>
 
         <button
           type="submit"
-          className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-sm flex items-center justify-center gap-2 shadow-mint-glow"
+          className="w-full min-h-[48px] rounded-xl bg-arc-cyan text-ink-dark font-semibold text-sm flex items-center justify-center gap-2"
         >
-          <Save className="w-4 h-4" /> Save Profile Changes
+          <Save className="w-4 h-4" /> Save Profile
         </button>
       </form>
 
-      {/* Body Tape Measurements Logger */}
-      <form onSubmit={handleLogMetric} className="arc-panel rounded-[26px] p-4 space-y-3">
+      {/* Body Tape Measurements */}
+      <form onSubmit={handleLogMetric} className="arc-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="font-display font-semibold text-xl text-white flex items-center gap-1.5">
-            <Scale className="w-4 h-4 text-mint-glow" /> Body Measurements
+          <h3 className="text-base font-semibold text-white flex items-center gap-1.5">
+            <Scale className="w-4 h-4 text-arc-cyan" /> Body Measurements
           </h3>
           <input
             type="date"
             value={mDate}
             onChange={(e) => setMDate(e.target.value)}
-            className="min-h-[38px] px-2.5 rounded-xl bg-obsidian/80 border border-armour-green text-xs font-mono text-white"
+            className="min-h-[36px] px-2.5 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white tabular-nums"
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
           <label className="space-y-1">
-            <span className="text-[10px] text-mint-glow">WEIGHT ({unit}) *</span>
+            <span className="text-[11px] text-arc-cyan">Weight ({unit}) *</span>
             <input
               type="number"
               step="0.1"
               required
               value={mWeight}
               onChange={(e) => setMWeight(parseFloat(e.target.value) || 0)}
-              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-mint-glow/40 text-white text-center font-bold"
+              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-arc-cyan/35 text-white text-center font-semibold"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] text-titanium">WAIST (CM)</span>
+            <span className="text-[11px] text-titanium">Waist (cm)</span>
             <input
               type="number"
               step="0.1"
               value={mWaist}
               onChange={(e) => setMWaist(e.target.value)}
-              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-armour-green text-white text-center"
+              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-white text-center"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] text-titanium">ARMS (CM)</span>
+            <span className="text-[11px] text-titanium">Arms (cm)</span>
             <input
               type="number"
               step="0.1"
               value={mArms}
               onChange={(e) => setMArms(e.target.value)}
-              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-armour-green text-white text-center"
+              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-white text-center"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] text-titanium">CHEST (CM)</span>
+            <span className="text-[11px] text-titanium">Chest (cm)</span>
             <input
               type="number"
               step="0.1"
               value={mChest}
               onChange={(e) => setMChest(e.target.value)}
-              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-armour-green text-white text-center"
+              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-white text-center"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] text-titanium">THIGHS (CM)</span>
+            <span className="text-[11px] text-titanium">Thighs (cm)</span>
             <input
               type="number"
               step="0.1"
               value={mThighs}
               onChange={(e) => setMThighs(e.target.value)}
-              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-armour-green text-white text-center"
+              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-white text-center"
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[10px] text-titanium">CALVES (CM)</span>
+            <span className="text-[11px] text-titanium">Calves (cm)</span>
             <input
               type="number"
               step="0.1"
               value={mCalves}
               onChange={(e) => setMCalves(e.target.value)}
-              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-armour-green text-white text-center"
+              className="w-full min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-white text-center"
             />
           </label>
         </div>
 
         <button
           type="submit"
-          className="w-full min-h-[48px] rounded-2xl bg-doom-emerald/75 border border-mint-glow/40 text-mint-glow font-semibold text-sm flex items-center justify-center gap-1.5"
+          className="w-full min-h-[46px] rounded-xl bg-obsidian-elevated border border-arc-cyan/35 text-arc-cyan font-semibold text-sm flex items-center justify-center gap-1.5"
         >
           <Plus className="w-4 h-4" /> Save Measurements
         </button>
@@ -487,69 +540,66 @@ export const ProfilePage: React.FC = () => {
 
       <PhysiqueComparisonView metrics={bodyMetrics} />
 
-      {/* Custom Meal Plan Builder */}
-      <div className="arc-panel rounded-[26px] p-4 space-y-3">
+      {/* Custom Meal Template Builder */}
+      <div className="arc-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-2">
-          <Utensils className="w-4 h-4 text-asgard-gold" />
-          <h3 className="font-display font-semibold text-xl text-white">Custom Meal Template</h3>
+          <Utensils className="w-4 h-4 text-arc-cyan" />
+          <h3 className="text-base font-semibold text-white">Custom Meal Template</h3>
         </div>
         <form onSubmit={handleAddMeal} className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <input
               value={mealName}
               onChange={(e) => setMealName(e.target.value)}
-              placeholder="Meal name (e.g. Breakfast)"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian/80 border border-armour-green text-xs text-white"
+              placeholder="Meal name"
+              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
             />
             <input
               value={mealItems}
               onChange={(e) => setMealItems(e.target.value)}
               placeholder="Foods / notes"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian/80 border border-armour-green text-xs text-white"
+              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
             />
             <input
               type="number"
               value={mealCal}
               onChange={(e) => setMealCal(e.target.value)}
               placeholder="Calories (kcal)"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-xs text-white"
+              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white tabular-nums"
             />
             <input
               type="number"
               value={mealProt}
               onChange={(e) => setMealProt(e.target.value)}
               placeholder="Protein (g)"
-              className="min-h-[42px] px-3 rounded-xl bg-obsidian/80 border border-armour-green font-mono text-xs text-asgard-gold"
+              className="min-h-[42px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white tabular-nums"
             />
           </div>
           <button
             type="submit"
-            className="w-full min-h-[44px] rounded-xl bg-obsidian/80 border border-mint-glow/30 text-mint-glow text-xs font-semibold"
+            className="w-full min-h-[42px] rounded-xl bg-obsidian-elevated border border-white/[0.08] text-arc-cyan text-xs font-semibold"
           >
-            + Add Meal to Template
+            + Add Meal
           </button>
         </form>
 
         {profile.dietTemplate.length > 0 && (
-          <div className="space-y-1.5">
+          <div className="divide-y divide-white/[0.06]">
             {profile.dietTemplate.map((m) => (
-              <div
-                key={m.id}
-                className="rounded-xl bg-obsidian/70 border border-mint-glow/12 px-3 py-2 flex items-center justify-between gap-2"
-              >
+              <div key={m.id} className="py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white">{m.name}</div>
-                  <div className="text-[11px] text-titanium truncate">{m.items}</div>
+                  <div className="text-sm font-medium text-white">{m.name}</div>
+                  <div className="text-xs text-titanium truncate">{m.items}</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <div className="text-right font-mono text-[11px]">
-                    <div className="text-asgard-gold font-bold">{m.proteinGrams}g P</div>
+                  <div className="text-right text-xs tabular-nums">
+                    <div className="text-arc-cyan font-semibold">{m.proteinGrams}g P</div>
                     <div className="text-titanium">{m.calories} kcal</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => removeMeal(m.id)}
-                    className="w-8 h-8 rounded-lg bg-obsidian border border-stark-crimson/40 flex items-center justify-center text-rose-300"
+                    className="w-8 h-8 rounded-lg bg-obsidian-elevated flex items-center justify-center text-stark-crimson"
                     aria-label={`Remove ${m.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -563,21 +613,21 @@ export const ProfilePage: React.FC = () => {
 
       <DietComparisonView profile={profile} latestWeightKg={latestWeightKg} onToggleSwap={toggleDietSwap} />
 
-      {/* Progress Photos (Private Google Drive Metadata References Only) */}
-      <form onSubmit={handleAddPhoto} className="arc-panel rounded-[26px] p-4 space-y-2.5">
+      {/* Progress Photos (Drive Refs) */}
+      <form onSubmit={handleAddPhoto} className="arc-panel rounded-2xl p-4 space-y-2.5">
         <div>
-          <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-mint-glow flex items-center gap-1">
-            <Camera className="w-3.5 h-3.5" /> Progress Photos (Google Drive Refs)
-          </div>
-          <p className="text-[11px] text-titanium mt-0.5">
-            Stores only Google Drive file links & metadata in <code>PROGRESS_PHOTOS</code> — never raw images inside sheet cells.
+          <h3 className="text-base font-semibold text-white flex items-center gap-1.5">
+            <Camera className="w-4 h-4 text-arc-cyan" /> Progress Photos (Drive Refs)
+          </h3>
+          <p className="text-xs text-titanium mt-0.5">
+            Stores only private Google Drive links & metadata in <code>PROGRESS_PHOTOS</code>.
           </p>
         </div>
         <div className="grid grid-cols-3 gap-2">
           <select
             value={photoPose}
             onChange={(e) => setPhotoPose(e.target.value as 'front' | 'side' | 'back' | 'arms_double_bicep')}
-            className="min-h-[44px] px-2 rounded-xl bg-obsidian/80 border border-armour-green text-xs text-white"
+            className="min-h-[44px] px-2 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
           >
             <option value="front">Front</option>
             <option value="side">Side</option>
@@ -589,49 +639,46 @@ export const ProfilePage: React.FC = () => {
             value={driveUrl}
             onChange={(e) => setDriveUrl(e.target.value)}
             placeholder="https://drive.google.com/file/d/..."
-            className="col-span-2 min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green text-xs font-mono text-white"
+            className="col-span-2 min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
           />
         </div>
         <div className="flex gap-2">
           <input
             value={photoNotes}
             onChange={(e) => setPhotoNotes(e.target.value)}
-            placeholder="Lighting / morning weight note"
-            className="flex-1 min-h-[44px] px-3 rounded-xl bg-obsidian/80 border border-armour-green text-xs text-white"
+            placeholder="Notes"
+            className="flex-1 min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-xs text-white"
           />
           <button
             type="submit"
-            className="min-h-[44px] px-4 rounded-xl bg-asgard-gold text-ink-dark font-semibold text-xs"
+            className="min-h-[44px] px-4 rounded-xl bg-arc-cyan text-ink-dark font-semibold text-xs"
           >
-            Save Ref
+            Save
           </button>
         </div>
         {progressPhotos.length > 0 && (
-          <div className="space-y-1.5 pt-1">
+          <div className="divide-y divide-white/[0.06] pt-1">
             {progressPhotos.map((p) => (
-              <div
-                key={p.id}
-                className="rounded-xl bg-obsidian/70 border border-mint-glow/12 px-3 py-2 flex items-center justify-between text-xs"
-              >
+              <div key={p.id} className="py-2 flex items-center justify-between text-xs">
                 <div className="min-w-0">
-                  <div className="font-mono text-white">
-                    {p.date} • {p.pose}
+                  <div className="text-white tabular-nums">
+                    {p.date} · {p.pose}
                   </div>
-                  <div className="text-[10px] text-titanium truncate">{p.notes || p.driveFileId}</div>
+                  <div className="text-titanium truncate">{p.notes || p.driveFileId}</div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <a
                     href={p.driveUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-9 h-9 rounded-lg bg-doom-emerald/50 border border-mint-glow/30 flex items-center justify-center text-mint-glow"
+                    className="w-9 h-9 rounded-lg bg-obsidian-elevated flex items-center justify-center text-arc-cyan"
                   >
                     <ExternalLink className="w-4 h-4" />
                   </a>
                   <button
                     type="button"
                     onClick={() => removeProgressPhoto(p.id)}
-                    className="w-9 h-9 rounded-lg bg-obsidian border border-stark-crimson/40 flex items-center justify-center text-rose-300"
+                    className="w-9 h-9 rounded-lg bg-obsidian-elevated flex items-center justify-center text-stark-crimson"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -642,91 +689,88 @@ export const ProfilePage: React.FC = () => {
         )}
       </form>
 
-      {/* Google Sheets Cloud Sync & Optional Sample Data */}
-      <div className="arc-panel rounded-[26px] p-4 space-y-2.5">
-        <div className="font-display font-semibold text-xl text-asgard-gold flex items-center gap-1.5">
-          <Cloud className="w-5 h-5 text-mint-glow" /> Google Sheets Cloud Sync
+      {/* Google Sheets Cloud Sync & Demo Seeder */}
+      <div className="arc-panel rounded-2xl p-4 space-y-2.5">
+        <div className="text-base font-semibold text-white flex items-center gap-2">
+          <Cloud className="w-4 h-4 text-arc-cyan" /> Google Sheets Cloud Sync
         </div>
-        <ol className="text-xs text-titanium-bright space-y-1.5 list-decimal list-inside leading-relaxed">
-          <li>Create a Google Sheet and open <strong>Extensions → Apps Script</strong>.</li>
-          <li>Paste <code>google-apps-script/Code.gs</code> and run <code>initializeArc616Spreadsheet()</code> once.</li>
-          <li>Deploy as a <strong>Web App</strong> and paste the URL into the Sync Vault Drawer.</li>
+        <ol className="text-xs text-titanium space-y-1 list-decimal list-inside leading-relaxed">
+          <li>Create a Google Sheet and open Extensions → Apps Script.</li>
+          <li>Paste <code>google-apps-script/Code.gs</code> and run <code>initializeArc616Spreadsheet()</code>.</li>
+          <li>Deploy as a Web App and paste the URL in the Sync Vault.</li>
         </ol>
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
             type="button"
             onClick={() => setSyncDrawerOpen(true)}
-            className="min-h-[48px] rounded-2xl bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-xs"
+            className="min-h-[46px] rounded-xl bg-arc-cyan text-ink-dark font-semibold text-xs"
           >
             Open Sync Vault
           </button>
           <button
             type="button"
             onClick={loadDemoTelemetry}
-            className="min-h-[48px] rounded-2xl bg-obsidian/80 border border-asgard-gold/45 text-asgard-gold font-semibold text-xs flex items-center justify-center gap-1.5"
+            className="min-h-[46px] rounded-xl bg-obsidian-elevated border border-white/[0.08] text-white font-medium text-xs flex items-center justify-center gap-1.5"
           >
-            <Sparkles className="w-4 h-4" /> Seed 2 Cycles
+            <Sparkles className="w-4 h-4 text-arc-cyan" /> Seed 2 Cycles
           </button>
         </div>
       </div>
 
-      {/* Re-Trigger Add to Home Screen Install Prompt (hidden if already standalone) */}
+      {/* Install App Re-Trigger */}
       {!isStandalonePWA && (
-        <div className="arc-panel rounded-[26px] p-4 flex items-center justify-between gap-3">
+        <div className="arc-panel rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-mint-glow/12 border border-mint-glow/30 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5 text-mint-glow" />
+            <div className="w-10 h-10 rounded-full bg-obsidian-elevated flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5 text-arc-cyan" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white">Install ARC 616 App</div>
-              <div className="text-[11px] text-titanium truncate">Add to your Home Screen for offline gym launch</div>
+              <div className="text-sm font-semibold text-white">Install ARC 616</div>
+              <div className="text-xs text-titanium truncate">Add to Home Screen for standalone offline launch</div>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setShowInstallPrompt(true)}
-            className="min-h-[42px] px-3.5 rounded-full bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-xs shrink-0"
+            className="min-h-[40px] px-3.5 rounded-full bg-arc-cyan text-ink-dark font-semibold text-xs shrink-0"
           >
             Install
           </button>
         </div>
       )}
 
-      {/* Danger Zone: Reset App Data */}
-      <div className="arc-panel-crimson rounded-[26px] p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-sm font-semibold text-rose-200 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4" /> Reset App Data
-            </div>
-            <p className="text-xs text-titanium mt-0.5">
-              Clears local IndexedDB records and returns to blank First-Launch Onboarding.
-            </p>
+      {/* Reset App Data */}
+      <div className="arc-panel-crimson rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-white flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-stark-crimson" /> Reset App Data
           </div>
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            data-testid="reset-app-btn"
-            className="min-h-[44px] px-3.5 rounded-xl bg-stark-crimson/25 border border-stark-crimson text-rose-200 text-xs font-semibold flex items-center gap-1.5 shrink-0"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset
-          </button>
+          <p className="text-xs text-titanium mt-0.5">
+            Clears local IndexedDB records and restarts blank onboarding.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setConfirmReset(true)}
+          data-testid="reset-app-btn"
+          className="min-h-[42px] px-3.5 rounded-xl bg-stark-crimson/20 border border-stark-crimson/50 text-rose-200 text-xs font-semibold flex items-center gap-1.5 shrink-0"
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Reset
+        </button>
       </div>
 
-      {/* Reset Confirmation Modal */}
       {confirmReset && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm arc-panel-crimson rounded-3xl p-5 space-y-4">
-            <h3 className="font-display font-semibold text-2xl text-rose-200">Reset All Local Data?</h3>
-            <p className="text-xs text-titanium-bright leading-relaxed">
-              This erases your local profile, workouts, check-ins, and queued edits on this device and restarts blank onboarding. Export a JSON backup first if needed.
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm arc-panel rounded-2xl p-5 space-y-4">
+            <h3 className="text-lg font-semibold text-white">Reset all local data?</h3>
+            <p className="text-xs text-titanium leading-relaxed">
+              This erases your local profile, workouts, and check-ins on this device and restarts onboarding.
             </p>
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="min-h-[48px] rounded-xl bg-obsidian border border-armour-green text-xs font-semibold text-white"
+                className="min-h-[46px] rounded-xl bg-obsidian-elevated text-xs font-semibold text-white"
               >
                 Cancel
               </button>
@@ -736,7 +780,7 @@ export const ProfilePage: React.FC = () => {
                   setConfirmReset(false);
                   await resetApp();
                 }}
-                className="min-h-[48px] rounded-xl bg-stark-crimson text-white text-xs font-semibold"
+                className="min-h-[46px] rounded-xl bg-stark-crimson text-white text-xs font-semibold"
               >
                 Erase & Reset
               </button>
