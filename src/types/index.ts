@@ -211,6 +211,19 @@ export interface PersonalRecord extends SyncEntity {
   cycleNumber: number;
 }
 
+export type DayVerdictLabel =
+  | 'Locked In'
+  | 'Solid Day'
+  | 'Recovery Debt'
+  | 'Partial Log'
+  | 'Reset Tomorrow';
+
+export interface DayVerdict {
+  label: DayVerdictLabel;
+  score: number; // 0..100
+  summary: string;
+}
+
 export interface BodyMetric extends SyncEntity {
   date: string; // YYYY-MM-DD
   weightKg: number;
@@ -222,7 +235,14 @@ export interface BodyMetric extends SyncEntity {
   bodyFatPct?: number;
   caloriesConsumed?: number;
   proteinGrams?: number;
+  carbsG?: number;
+  fatsG?: number;
   steps?: number;
+  sleepStart?: string; // 24h "HH:mm"
+  sleepEnd?: string; // 24h "HH:mm"
+  sleepMinutes?: number;
+  verdict?: DayVerdict;
+  nightLoggedAt?: string;
   notes?: string;
 }
 

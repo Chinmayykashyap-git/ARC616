@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CalendarDays, Sparkles } from 'lucide-react';
 import {
   Bar,
   ComposedChart,
@@ -9,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../context/AppContext';
+import { ReviewStoryModal, ReviewStoryType } from '../components/review/ReviewStoryModal';
 import { Strength1RMChart } from '../components/charts/Strength1RMChart';
 import { CycleVolumeChart } from '../components/charts/CycleVolumeChart';
 import { MuscleRadarChart } from '../components/charts/MuscleRadarChart';
@@ -48,6 +50,7 @@ export const AnalyticsPage: React.FC = () => {
 
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('7d');
   const [filter, setFilter] = useState<AnalyticsFilter>('all');
+  const [reviewStoryType, setReviewStoryType] = useState<ReviewStoryType | null>(null);
   const unit = profile.defaultUnit || 'kg';
 
   const nowMs = Date.now();
@@ -179,6 +182,35 @@ export const AnalyticsPage: React.FC = () => {
             Seed Demo
           </button>
         )}
+      </div>
+
+      {/* On-Demand IG-Story Weekly & Monthly Reviews */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setReviewStoryType('weekly')}
+          data-testid="open-weekly-review-btn"
+          className="min-h-[46px] px-3.5 rounded-2xl bg-[#14181B] border border-[#1E2328] flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate">Weekly Review</div>
+            <div className="text-[10px] text-[#838D96]">6-slide recap</div>
+          </div>
+          <Sparkles className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setReviewStoryType('monthly')}
+          data-testid="open-monthly-review-btn"
+          className="min-h-[46px] px-3.5 rounded-2xl bg-[#14181B] border border-[#1E2328] flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate">Monthly Review</div>
+            <div className="text-[10px] text-[#838D96]">7-slide recap</div>
+          </div>
+          <CalendarDays className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+        </button>
       </div>
 
       {/* Clean #1E2328 Segmented Pill Switcher: 7D • 30D • Cycle • 12W */}
@@ -416,6 +448,11 @@ export const AnalyticsPage: React.FC = () => {
           />
         </>
       )}
+      <ReviewStoryModal
+        open={reviewStoryType !== null}
+        type={reviewStoryType || 'weekly'}
+        onClose={() => setReviewStoryType(null)}
+      />
     </div>
   );
 };

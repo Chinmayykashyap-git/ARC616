@@ -433,7 +433,14 @@ export async function upsertDailyBodyMetric(
     caloriesConsumed:
       patch.caloriesConsumed !== undefined ? patch.caloriesConsumed : existingForDate?.caloriesConsumed,
     proteinGrams: patch.proteinGrams !== undefined ? patch.proteinGrams : existingForDate?.proteinGrams,
+    carbsG: patch.carbsG !== undefined ? patch.carbsG : existingForDate?.carbsG,
+    fatsG: patch.fatsG !== undefined ? patch.fatsG : existingForDate?.fatsG,
     steps: patch.steps !== undefined ? patch.steps : existingForDate?.steps,
+    sleepStart: patch.sleepStart !== undefined ? patch.sleepStart : existingForDate?.sleepStart,
+    sleepEnd: patch.sleepEnd !== undefined ? patch.sleepEnd : existingForDate?.sleepEnd,
+    sleepMinutes: patch.sleepMinutes !== undefined ? patch.sleepMinutes : existingForDate?.sleepMinutes,
+    verdict: patch.verdict !== undefined ? patch.verdict : existingForDate?.verdict,
+    nightLoggedAt: patch.nightLoggedAt !== undefined ? patch.nightLoggedAt : existingForDate?.nightLoggedAt,
     notes: patch.notes !== undefined ? patch.notes : existingForDate?.notes,
   };
 

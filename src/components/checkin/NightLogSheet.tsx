@@ -1,0 +1,621 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Footprints,
+  HeartPulse,
+  Moon,
+  X,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import {
+  calculateBMR,
+  calculateTDEE,
+  getActiveStepTarget,
+  getAutoAdjustedCalorieTarget,
+} from '../../services/calculations';
+import {
+  calculateSleepMinutes,
+  formatSleepDuration,
+  generateDayVerdict,
+} from '../../services/reviewEngine';
+import { DayVerdictLabel } from '../../types';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  initialDate?: string;
+}
+
+function shiftDate(iso: string, delta: number): string {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + delta);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getVerdictBadgeStyle(label: DayVerdictLabel): string {
+  switch (label) {
+    case 'Locked In':
+      return 'bg-[#9CC8BA]/15 text-[#9CC8BA] border-[#9CC8BA]/35';
+    case 'Solid Day':
+      return 'bg-[#1E2328] text-white border-white/10';
+    case 'Recovery Debt':
+      return 'bg-[#D95F5F]/15 text-[#D95F5F] border-[#D95F5F]/35';
+    case 'Reset Tomorrow':
+      return 'bg-[#D95F5F]/10 text-[#D95F5F] border-[#D95F5F]/25';
+    default:
+      return 'bg-[#1E2328] text-[#838D96] border-[#1E2328]';
+  }
+}
+
+export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) => {
+  const {
+    profile,
+    bodyMetrics,
+    latestWeightKg,
+    upsertDailyCheckIn,
+    setSecondaryView,
+    showToast,
+  } = useApp();
+
+  const nowDate = new Date();
+  const todayIso = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(
+    nowDate.getDate()
+  ).padStart(2, '0')}`;
+  const [selectedDate, setSelectedDate] = useState(initialDate || todayIso);
+
+  const existingEntry = useMemo(
+    () => bodyMetrics.find((m) => m.date === selectedDate && !m.deleted),
+    [bodyMetrics, selectedDate]
+  );
+
+  const [stepsInput, setStepsInput] = useState('');
+  const [caloriesInput, setCaloriesInput] = useState('');
+  const [proteinInput, setProteinInput] = useState('');
+  const [carbsInput, setCarbsInput] = useState('');
+  const [fatsInput, setFatsInput] = useState('');
+  const [sleepStart, setSleepStart] = useState('23:00');
+  const [sleepEnd, setSleepEnd] = useState('06:30');
+  const [sleepTouched, setSleepTouched] = useState(false);
+  const [savedView, setSavedView] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setSavedView(false);
+      return;
+    }
+    if (initialDate) {
+      setSelectedDate(initialDate);
+    }
+  }, [initialDate, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setStepsInput(existingEntry?.steps !== undefined ? String(existingEntry.steps) : '');
+    setCaloriesInput(
+      existingEntry?.caloriesConsumed !== undefined ? String(existingEntry.caloriesConsumed) : ''
+    );
+    setProteinInput(
+      existingEntry?.proteinGrams !== undefined ? String(existingEntry.proteinGrams) : ''
+    );
+    setCarbsInput(existingEntry?.carbsG !== undefined ? String(existingEntry.carbsG) : '');
+    setFatsInput(existingEntry?.fatsG !== undefined ? String(existingEntry.fatsG) : '');
+
+    if (existingEntry?.sleepStart && existingEntry?.sleepEnd) {
+      setSleepStart(existingEntry.sleepStart);
+      setSleepEnd(existingEntry.sleepEnd);
+      setSleepTouched(true);
+    } else {
+      setSleepStart('23:00');
+      setSleepEnd('06:30');
+      setSleepTouched(false);
+    }
+    setSavedView(false);
+  }, [existingEntry, open, selectedDate]);
+
+  const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
+  const bmr = useMemo(
+    () =>
+      calculateBMR(
+        activeWeightKg,
+        profile.heightCm,
+        profile.age || 25,
+        profile.sex === 'Female' ? 'Female' : 'Male'
+      ),
+    [activeWeightKg, profile.age, profile.heightCm, profile.sex]
+  );
+  const tdee = useMemo(
+    () => calculateTDEE(bmr, profile.activityLevel || 'moderate'),
+    [bmr, profile.activityLevel]
+  );
+  const calorieCeiling = getAutoAdjustedCalorieTarget(profile, activeWeightKg);
+  const stepTargetInfo = getActiveStepTarget(profile, new Date(`${selectedDate}T12:00:00`));
+
+  const parsedSteps = parseInt(stepsInput, 10) || 0;
+  const parsedCalories = parseInt(caloriesInput, 10) || 0;
+  const parsedProtein = parseInt(proteinInput, 10) || 0;
+  const parsedCarbs = parseInt(carbsInput, 10) || 0;
+  const parsedFats = parseInt(fatsInput, 10) || 0;
+
+  const sleepMinutes = useMemo(
+    () => (sleepTouched ? calculateSleepMinutes(sleepStart, sleepEnd) : 0),
+    [sleepEnd, sleepStart, sleepTouched]
+  );
+  const previewSleepMinutes = useMemo(
+    () => calculateSleepMinutes(sleepStart, sleepEnd),
+    [sleepEnd, sleepStart]
+  );
+
+  // Macro kcal split percentages
+  const macroSplit = useMemo(() => {
+    const pKcal = parsedProtein * 4;
+    const cKcal = parsedCarbs * 4;
+    const fKcal = parsedFats * 9;
+    const total = pKcal + cKcal + fKcal;
+    if (total <= 0) return { p: 0, c: 0, f: 0, hasMacros: false, totalKcal: 0 };
+    const p = Math.round((pKcal / total) * 100);
+    const c = Math.round((cKcal / total) * 100);
+    const f = Math.max(0, 100 - p - c);
+    return { p, c, f, hasMacros: true, totalKcal: total };
+  }, [parsedCarbs, parsedFats, parsedProtein]);
+
+  const liveVerdict = useMemo(
+    () =>
+      generateDayVerdict(
+        {
+          steps: parsedSteps > 0 ? parsedSteps : undefined,
+          calories: parsedCalories > 0 ? parsedCalories : undefined,
+          proteinG: parsedProtein > 0 ? parsedProtein : undefined,
+          carbsG: parsedCarbs > 0 ? parsedCarbs : undefined,
+          fatsG: parsedFats > 0 ? parsedFats : undefined,
+          sleepStart: sleepTouched ? sleepStart : undefined,
+          sleepEnd: sleepTouched ? sleepEnd : undefined,
+          sleepMinutes: sleepTouched ? sleepMinutes : undefined,
+        },
+        {
+          tdee,
+          calorieCeiling,
+          proteinTarget: profile.proteinTargetMin || 150,
+          stepTarget: stepTargetInfo.target || 8000,
+        }
+      ),
+    [
+      calorieCeiling,
+      parsedCalories,
+      parsedCarbs,
+      parsedFats,
+      parsedProtein,
+      parsedSteps,
+      profile.proteinTargetMin,
+      sleepEnd,
+      sleepMinutes,
+      sleepStart,
+      sleepTouched,
+      stepTargetInfo.target,
+      tdee,
+    ]
+  );
+
+  if (!open) return null;
+
+  const bumpSteps = (delta: number) => {
+    const next = Math.max(0, parsedSteps + delta);
+    setStepsInput(String(next));
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const finalSleepMinutes = sleepTouched ? calculateSleepMinutes(sleepStart, sleepEnd) : undefined;
+    const finalVerdict = generateDayVerdict(
+      {
+        steps: stepsInput.trim() !== '' ? parsedSteps : undefined,
+        calories: caloriesInput.trim() !== '' ? parsedCalories : undefined,
+        proteinG: proteinInput.trim() !== '' ? parsedProtein : undefined,
+        carbsG: carbsInput.trim() !== '' ? parsedCarbs : undefined,
+        fatsG: fatsInput.trim() !== '' ? parsedFats : undefined,
+        sleepStart: sleepTouched ? sleepStart : undefined,
+        sleepEnd: sleepTouched ? sleepEnd : undefined,
+        sleepMinutes: finalSleepMinutes,
+      },
+      {
+        tdee,
+        calorieCeiling,
+        proteinTarget: profile.proteinTargetMin || 150,
+        stepTarget: stepTargetInfo.target || 8000,
+      }
+    );
+
+    await upsertDailyCheckIn(selectedDate, {
+      steps: stepsInput.trim() !== '' ? parsedSteps : undefined,
+      caloriesConsumed: caloriesInput.trim() !== '' ? parsedCalories : undefined,
+      proteinGrams: proteinInput.trim() !== '' ? parsedProtein : undefined,
+      carbsG: carbsInput.trim() !== '' ? parsedCarbs : undefined,
+      fatsG: fatsInput.trim() !== '' ? parsedFats : undefined,
+      sleepStart: sleepTouched ? sleepStart : undefined,
+      sleepEnd: sleepTouched ? sleepEnd : undefined,
+      sleepMinutes: finalSleepMinutes,
+      verdict: finalVerdict,
+      nightLoggedAt: new Date().toISOString(),
+    });
+
+    showToast(`Night log saved · ${finalVerdict.label}`);
+    setSavedView(true);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Daily Night Log"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-safe view-transition"
+      >
+        {/* Top Bar */}
+        <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.05]">
+          <div>
+            <div className="text-[10px] font-medium tracking-[0.2em] uppercase text-[#838D96]">
+              DAILY NIGHT LOG
+            </div>
+            <h2 className="text-lg font-semibold text-white mt-0.5">
+              {savedView ? 'Tonight’s Verdict' : 'Close the Loop'}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!savedView && (
+              <div className="flex items-center gap-0.5 rounded-full bg-[#1E2328] px-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#838D96] hover:text-white"
+                  aria-label="Previous date"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[11px] font-medium text-white px-1 tabular-nums">
+                  {selectedDate === todayIso ? 'Today' : selectedDate.slice(5)}
+                </span>
+                <button
+                  type="button"
+                  disabled={selectedDate >= todayIso}
+                  onClick={() => setSelectedDate((d) => (d < todayIso ? shiftDate(d, 1) : d))}
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#838D96] hover:text-white disabled:opacity-30"
+                  aria-label="Next date"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96]"
+              aria-label="Close Night Log"
+            >
+              <X className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+
+        {savedView ? (
+          /* Crisp Post-Save Verdict Summary */
+          <div className="py-5 space-y-5 view-transition">
+            <div className="rounded-2xl bg-[#0B0D0F] border border-[#1E2328] p-5 text-center space-y-3">
+              <div className="flex items-center justify-center">
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-medium border ${getVerdictBadgeStyle(
+                    liveVerdict.label
+                  )}`}
+                >
+                  {liveVerdict.label}
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-center gap-1">
+                <span className="text-[48px] font-semibold tracking-[-0.03em] leading-none text-white tabular-nums">
+                  {liveVerdict.score}
+                </span>
+                <span className="text-sm text-[#838D96] tabular-nums">/100</span>
+              </div>
+
+              <p className="text-xs text-[#838D96] leading-relaxed max-w-xs mx-auto">
+                {liveVerdict.summary}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 tabular-nums">
+              <div className="rounded-xl bg-[#1E2328] p-3 text-center">
+                <div className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">Steps</div>
+                <div className="text-sm font-semibold text-white mt-0.5">
+                  {parsedSteps > 0 ? parsedSteps.toLocaleString() : '—'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#1E2328] p-3 text-center">
+                <div className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">Calories</div>
+                <div className="text-sm font-semibold text-white mt-0.5">
+                  {parsedCalories > 0 ? `${parsedCalories}` : '—'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#1E2328] p-3 text-center">
+                <div className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">Sleep</div>
+                <div className="text-sm font-semibold text-[#9CC8BA] mt-0.5">
+                  {sleepTouched ? formatSleepDuration(sleepMinutes) : '—'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setSavedView(false)}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#1E2328] text-sm font-medium text-[#838D96] active:scale-[0.98] transition-transform duration-100 ease-out"
+              >
+                Edit Log
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#9CC8BA] text-[#0B0D0F] text-sm font-semibold active:scale-[0.98] transition-transform duration-100 ease-out"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSave} className="divide-y divide-white/[0.05]">
+            {/* Section 1: Steps */}
+            <div className="py-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-white flex items-center gap-1.5">
+                  <Footprints className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} />
+                  Steps
+                </span>
+                <span className="text-[11px] text-[#838D96] tabular-nums">
+                  Target {stepTargetInfo.target.toLocaleString()}
+                </span>
+              </div>
+
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={stepsInput}
+                onChange={(e) => setStepsInput(e.target.value)}
+                placeholder="0"
+                className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-base font-semibold text-white tabular-nums placeholder:text-[#838D96]/40 focus:outline-none focus:border-[#9CC8BA]/50"
+              />
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => bumpSteps(1000)}
+                  className="flex-1 min-h-[36px] rounded-full bg-[#1E2328] text-xs font-medium text-white tabular-nums active:scale-[0.98]"
+                >
+                  +1k
+                </button>
+                <button
+                  type="button"
+                  onClick={() => bumpSteps(2500)}
+                  className="flex-1 min-h-[36px] rounded-full bg-[#1E2328] text-xs font-medium text-white tabular-nums active:scale-[0.98]"
+                >
+                  +2.5k
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStepsInput('10000')}
+                  className="flex-1 min-h-[36px] rounded-full bg-[#1E2328] text-xs font-medium text-[#9CC8BA] tabular-nums active:scale-[0.98]"
+                >
+                  10k
+                </button>
+              </div>
+            </div>
+
+            {/* Section 2: Nutrition & Macros */}
+            <div className="py-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-white flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} />
+                  Nutrition & Macros
+                </span>
+                <span className="text-[11px] text-[#838D96] tabular-nums">
+                  {calorieCeiling > 0 ? `${calorieCeiling} kcal` : 'Custom'} ·{' '}
+                  {profile.proteinTargetMin || 150}g P
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    Calories (kcal)
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={caloriesInput}
+                    onChange={(e) => setCaloriesInput(e.target.value)}
+                    placeholder={calorieCeiling > 0 ? String(calorieCeiling) : '2000'}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums placeholder:text-[#838D96]/40 focus:outline-none focus:border-[#9CC8BA]/50"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    Protein (g)
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={proteinInput}
+                    onChange={(e) => setProteinInput(e.target.value)}
+                    placeholder={String(profile.proteinTargetMin || 160)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums placeholder:text-[#838D96]/40 focus:outline-none focus:border-[#9CC8BA]/50"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    Carbs (g)
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={carbsInput}
+                    onChange={(e) => setCarbsInput(e.target.value)}
+                    placeholder="180"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums placeholder:text-[#838D96]/40 focus:outline-none focus:border-[#9CC8BA]/50"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    Fats (g)
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={fatsInput}
+                    onChange={(e) => setFatsInput(e.target.value)}
+                    placeholder="60"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums placeholder:text-[#838D96]/40 focus:outline-none focus:border-[#9CC8BA]/50"
+                  />
+                </label>
+              </div>
+
+              {/* Subtle Horizontal Macro Split Bar */}
+              <div className="space-y-1.5 pt-0.5">
+                <div className="h-1.5 rounded-full bg-[#1E2328] overflow-hidden flex">
+                  {macroSplit.hasMacros ? (
+                    <>
+                      <div className="h-full bg-[#9CC8BA]" style={{ width: `${macroSplit.p}%` }} />
+                      <div className="h-full bg-[#526369]" style={{ width: `${macroSplit.c}%` }} />
+                      <div className="h-full bg-[#2E373D]" style={{ width: `${macroSplit.f}%` }} />
+                    </>
+                  ) : null}
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[#838D96] tabular-nums">
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#9CC8BA]" /> P {macroSplit.p}%
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#526369]" /> C {macroSplit.c}%
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#2E373D]" /> F {macroSplit.f}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Section 3: Sleep Window */}
+            <div className="py-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-white flex items-center gap-1.5">
+                  <Moon className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} />
+                  Sleep Window
+                </span>
+                <span className="text-xs font-semibold text-[#9CC8BA] tabular-nums">
+                  {sleepTouched
+                    ? formatSleepDuration(sleepMinutes)
+                    : `${formatSleepDuration(previewSleepMinutes)} · tap to log`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    Slept at
+                  </span>
+                  <input
+                    type="time"
+                    value={sleepStart}
+                    onChange={(e) => {
+                      setSleepStart(e.target.value);
+                      setSleepTouched(true);
+                    }}
+                    onFocus={() => setSleepTouched(true)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-[#9CC8BA]/50"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#838D96]">
+                    Woke up at
+                  </span>
+                  <input
+                    type="time"
+                    value={sleepEnd}
+                    onChange={(e) => {
+                      setSleepEnd(e.target.value);
+                      setSleepTouched(true);
+                    }}
+                    onFocus={() => setSleepTouched(true)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B0D0F] border border-[#1E2328] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-[#9CC8BA]/50"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Section 4: Instant Live Verdict Preview */}
+            <div className="py-4 space-y-3">
+              <div className="rounded-2xl bg-[#0B0D0F] border border-[#1E2328] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.18em] text-[#838D96]">
+                    LIVE VERDICT PREVIEW
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${getVerdictBadgeStyle(
+                        liveVerdict.label
+                      )}`}
+                    >
+                      {liveVerdict.label}
+                    </span>
+                    <span className="text-xs font-semibold text-white tabular-nums">
+                      {liveVerdict.score}
+                      <span className="text-[#838D96] font-normal">/100</span>
+                    </span>
+                  </div>
+                </div>
+                <p className="text-xs text-[#838D96] leading-relaxed">{liveVerdict.summary}</p>
+              </div>
+
+              <button
+                type="submit"
+                data-testid="save-night-log-btn"
+                className="w-full min-h-[50px] rounded-xl bg-[#9CC8BA] text-[#0B0D0F] font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100 ease-out"
+              >
+                <Check className="w-4 h-4 stroke-[2.5]" />
+                Save Night Log
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setSecondaryView('recovery');
+                }}
+                className="w-full py-1.5 text-[11px] text-[#838D96] hover:text-white flex items-center justify-center gap-1.5"
+              >
+                <HeartPulse className="w-3.5 h-3.5" strokeWidth={1.75} />
+                Open Soreness & Readiness Audit
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -8,9 +8,11 @@ import {
   Flame,
   Footprints,
   HeartPulse,
+  Moon,
   Play,
   Scale,
   ShieldAlert,
+  Sparkles,
   User,
   X,
 } from 'lucide-react';
@@ -19,6 +21,8 @@ import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleC
 import { DailyCheckInCard } from '../components/home/DailyCheckInCard';
 import { ProofLedger } from '../components/home/ProofLedger';
 import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
+import { NightLogSheet } from '../components/checkin/NightLogSheet';
+import { ReviewStoryModal, ReviewStoryType } from '../components/review/ReviewStoryModal';
 import {
   ACTIVITY_OPTIONS,
   calculateBMR,
@@ -60,6 +64,60 @@ export const HomePage: React.FC = () => {
 
   const [checkInFocus, setCheckInFocus] = useState<'weight' | 'steps' | 'calories' | null>(null);
   const [showBmrSheet, setShowBmrSheet] = useState(false);
+  const [showNightLog, setShowNightLog] = useState(false);
+  const [activeReviewStory, setActiveReviewStory] = useState<{
+    type: ReviewStoryType;
+    yearMonthOverride?: string;
+  } | null>(null);
+
+  const now = new Date();
+  const isEveningPromptHour = now.getHours() >= 20;
+  const isSunday = now.getDay() === 0;
+  const isFirstOfMonth = now.getDate() === 1;
+  const todayLocalIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevYearMonth = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}`;
+
+  const weeklyBannerKey = `arc616_review_dismissed_weekly_${todayLocalIso}`;
+  const monthlyBannerKey = `arc616_review_dismissed_monthly_${prevYearMonth}`;
+
+  const [weeklyBannerDismissed, setWeeklyBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(weeklyBannerKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [monthlyBannerDismissed, setMonthlyBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(monthlyBannerKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissWeeklyBanner = () => {
+    setWeeklyBannerDismissed(true);
+    try {
+      localStorage.setItem(weeklyBannerKey, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const dismissMonthlyBanner = () => {
+    setMonthlyBannerDismissed(true);
+    try {
+      localStorage.setItem(monthlyBannerKey, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   const unit = profile.defaultUnit || 'kg';
   const fullName = (profile.athleteName || 'Athlete').trim();
@@ -109,7 +167,7 @@ export const HomePage: React.FC = () => {
   const activityPct = Math.max(0, 100 - restingPct);
 
   const calorieCeiling = getAutoAdjustedCalorieTarget(profile, activeWeightKg);
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayLocalIso;
   const todayMetric = bodyMetrics.find((m) => m.date === todayIso);
   const loggedCaloriesToday =
     todayMetric?.caloriesConsumed && todayMetric.caloriesConsumed > 0
@@ -335,7 +393,8 @@ export const HomePage: React.FC = () => {
           {
             label: 'Check-In',
             icon: <HeartPulse className="w-5 h-5 text-white" strokeWidth={1.75} />,
-            onClick: () => setSecondaryView('recovery'),
+            onClick: () => setShowNightLog(true),
+            testId: 'open-night-log-cta',
           },
         ].map((action) => (
           <button
@@ -352,6 +411,109 @@ export const HomePage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {/* Subtle Post-8 PM Night Log Prompt (if today's night log isn't saved yet) */}
+      {isEveningPromptHour && !todayMetric?.nightLoggedAt && (
+        <button
+          type="button"
+          onClick={() => setShowNightLog(true)}
+          className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-3.5 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+              <Moon className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white">Log tonight</div>
+              <div className="text-xs text-[#838D96] truncate">
+                Steps, macros & sleep window for today’s verdict
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+        </button>
+      )}
+
+      {/* Today's Saved Verdict Compact Strip */}
+      {todayMetric?.verdict && (
+        <button
+          type="button"
+          onClick={() => setShowNightLog(true)}
+          className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-3 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+                TODAY’S VERDICT
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] font-medium text-[#9CC8BA]">
+                {todayMetric.verdict.label}
+              </span>
+            </div>
+            <p className="text-xs text-[#838D96] truncate mt-0.5">{todayMetric.verdict.summary}</p>
+          </div>
+          <div className="text-right shrink-0 tabular-nums">
+            <div className="text-base font-semibold text-white">{todayMetric.verdict.score}</div>
+            <div className="text-[10px] text-[#838D96]">/100</div>
+          </div>
+        </button>
+      )}
+
+      {/* Scheduled Sunday Weekly Review Banner */}
+      {isSunday && !weeklyBannerDismissed && (
+        <div className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3.5 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveReviewStory({ type: 'weekly' })}
+            className="flex items-center gap-3 min-w-0 text-left flex-1 active:scale-[0.98] transition-transform duration-100 ease-out"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white">Your Weekly Review is ready</div>
+              <div className="text-xs text-[#838D96]">Tap to view your 6-slide Sunday recap</div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={dismissWeeklyBanner}
+            aria-label="Dismiss Weekly Review banner"
+            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+          >
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
+      {/* Scheduled 1st-of-Month Monthly Review Banner */}
+      {isFirstOfMonth && !monthlyBannerDismissed && (
+        <div className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3.5 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              setActiveReviewStory({ type: 'monthly', yearMonthOverride: prevYearMonth })
+            }
+            className="flex items-center gap-3 min-w-0 text-left flex-1 active:scale-[0.98] transition-transform duration-100 ease-out"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white">Your Monthly Review is ready</div>
+              <div className="text-xs text-[#838D96]">Tap to view your 7-slide monthly recap</div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={dismissMonthlyBanner}
+            aria-label="Dismiss Monthly Review banner"
+            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+          >
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
 
       {/* Plateau Prompt */}
       {plateau.isPlateau && (
@@ -566,6 +728,16 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       )}
+      {/* Daily Night Log Bottom Sheet */}
+      <NightLogSheet open={showNightLog} onClose={() => setShowNightLog(false)} />
+
+      {/* Interactive Weekly / Monthly Review Story Modal */}
+      <ReviewStoryModal
+        open={activeReviewStory !== null}
+        type={activeReviewStory?.type || 'weekly'}
+        yearMonthOverride={activeReviewStory?.yearMonthOverride}
+        onClose={() => setActiveReviewStory(null)}
+      />
     </div>
   );
 };
