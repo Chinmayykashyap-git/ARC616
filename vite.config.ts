@@ -37,9 +37,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        cleanupOutdatedCaches: true,
+        navigateFallback: '/ARC616/index.html',
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
