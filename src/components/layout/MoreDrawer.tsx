@@ -118,8 +118,8 @@ export const MoreDrawer: React.FC = () => {
               <Cloud className="w-4 h-4 text-arc-cyan" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-arc-cyan">Google Sheets Sync & Backup</div>
-              <div className="text-xs text-titanium truncate">Cloud endpoint, restore & JSON/CSV export</div>
+              <div className="text-sm font-medium text-arc-cyan">Supabase Cloud Sync & Backup</div>
+              <div className="text-xs text-titanium truncate">Cloud sync, cross-device restore & JSON backup</div>
             </div>
             <ChevronRight className="w-4 h-4 text-titanium shrink-0" />
           </button>

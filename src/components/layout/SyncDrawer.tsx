@@ -1,16 +1,20 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   CloudDownload,
+  Copy,
+  Database,
   Download,
   FileSpreadsheet,
+  PlugZap,
   RefreshCw,
   Upload,
   X,
-  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getSupabaseConfig, saveSupabaseConfig } from '../../services/supabaseClient';
 
 export const SyncDrawer: React.FC = () => {
   const {
@@ -22,35 +26,75 @@ export const SyncDrawer: React.FC = () => {
     syncQueue,
     syncConflicts,
     syncLog,
-    profile,
-    updateProfile,
     triggerSync,
+    handleTestSupabase,
     handleResolveConflict,
-    handleRestoreFromSheets,
+    handleRestoreFromCloud,
     handleExportJSON,
     handleExportCSV,
     handleImportJSON,
+    showToast,
   } = useApp();
 
-  const [urlInput, setUrlInput] = useState(profile.appsScriptUrl || '');
-  const [tokenInput, setTokenInput] = useState(profile.appsScriptToken || '');
+  const [supabaseUrl, setSupabaseUrl] = useState('');
+  const [supabaseAnonKey, setSupabaseAnonKey] = useState('');
+  const [syncProfileId, setSyncProfileId] = useState('');
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!syncDrawerOpen) return;
+    const cfg = getSupabaseConfig();
+    setSupabaseUrl(cfg.supabaseUrl);
+    setSupabaseAnonKey(cfg.supabaseAnonKey);
+    setSyncProfileId(cfg.syncProfileId);
+  }, [syncDrawerOpen]);
 
   if (!syncDrawerOpen) return null;
 
-  const saveEndpoint = async () => {
+  const persistFields = () =>
+    saveSupabaseConfig({
+      supabaseUrl,
+      supabaseAnonKey,
+      syncProfileId,
+    });
+
+  const handleCopyProfileId = async () => {
+    try {
+      await navigator.clipboard.writeText(syncProfileId);
+      setCopied(true);
+      showToast('Sync Profile ID copied');
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast('Copy failed — select and copy manually');
+    }
+  };
+
+  const handleTest = async () => {
     setBusy(true);
-    await updateProfile({ appsScriptUrl: urlInput.trim(), appsScriptToken: tokenInput.trim() });
-    setStatusFeedback('Cloud endpoint saved. Verifying connectivity…');
+    setStatusFeedback(null);
+    const saved = persistFields();
+    const res = await handleTestSupabase(saved);
+    setStatusFeedback({ ok: res.ok, text: res.message });
     setBusy(false);
   };
 
-  const doRestore = async () => {
+  const handleSyncClick = async () => {
     setBusy(true);
-    const res = await handleRestoreFromSheets();
-    setStatusFeedback(res.message);
+    setStatusFeedback(null);
+    persistFields();
+    await triggerSync();
+    setBusy(false);
+  };
+
+  const handleRestore = async () => {
+    setBusy(true);
+    setStatusFeedback(null);
+    persistFields();
+    const res = await handleRestoreFromCloud();
+    setStatusFeedback({ ok: res.ok, text: res.message });
     setBusy(false);
   };
 
@@ -59,89 +103,83 @@ export const SyncDrawer: React.FC = () => {
     if (!file) return;
     const text = await file.text();
     const res = await handleImportJSON(text);
-    setStatusFeedback(res.message);
+    setStatusFeedback({ ok: res.ok, text: res.message });
     e.target.value = '';
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70"
+      onClick={() => setSyncDrawerOpen(false)}
+    >
       <div
-        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-3xl bg-obsidian-light border-t border-white/[0.08] p-5 pb-safe space-y-4"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-obsidian-light border-t border-white/[0.08] p-5 pb-safe space-y-4"
         role="dialog"
-        aria-label="Cloud Sync and Backup"
+        aria-label="Cloud Sync and Local Backup"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display font-bold text-xl text-white tracking-wider">SYNC & DATA VAULT</h2>
-            <p className="text-xs text-titanium">{syncMessage}</p>
+            <h2 className="text-lg font-semibold text-white">Sync & Backup Vault</h2>
+            <p className="text-xs text-titanium mt-0.5">{syncMessage}</p>
           </div>
           <button
             onClick={() => setSyncDrawerOpen(false)}
-            className="touch-target rounded-xl bg-obsidian border border-armour-green/60 flex items-center justify-center text-titanium"
+            className="w-9 h-9 rounded-full bg-obsidian-elevated flex items-center justify-center text-titanium shrink-0"
             aria-label="Close Sync Drawer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Status Summary Cards */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="arc-panel rounded-xl p-2.5 text-center">
-            <div className="text-[10px] text-titanium uppercase">Status</div>
-            <div className="font-mono font-bold text-xs text-arc-cyan mt-0.5 truncate">{syncStatus}</div>
+        {/* Status Summary Strip */}
+        <div className="grid grid-cols-3 gap-2 tabular-nums">
+          <div className="rounded-xl bg-obsidian-elevated p-2.5 text-center">
+            <div className="text-[11px] text-titanium">Status</div>
+            <div className="text-xs font-semibold text-arc-cyan mt-0.5 truncate">{syncStatus}</div>
           </div>
-          <div className="arc-panel rounded-xl p-2.5 text-center">
-            <div className="text-[10px] text-titanium uppercase">Queued</div>
-            <div className="font-mono font-bold text-sm text-asgard-gold mt-0.5">{syncQueue.length}</div>
+          <div className="rounded-xl bg-obsidian-elevated p-2.5 text-center">
+            <div className="text-[11px] text-titanium">Queued</div>
+            <div className="text-sm font-semibold text-white mt-0.5">{syncQueue.length}</div>
           </div>
-          <div className="arc-panel rounded-xl p-2.5 text-center">
-            <div className="text-[10px] text-titanium uppercase">Last Sync</div>
-            <div className="font-mono text-[11px] text-white mt-0.5 truncate">
+          <div className="rounded-xl bg-obsidian-elevated p-2.5 text-center">
+            <div className="text-[11px] text-titanium">Last Sync</div>
+            <div className="text-xs text-white mt-0.5 truncate">
               {lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Local Only'}
             </div>
           </div>
         </div>
 
-        {/* Primary Thumb Action: Sync Now */}
-        <button
-          onClick={() => triggerSync()}
-          disabled={syncStatus === 'SYNCING'}
-          className="w-full min-h-[52px] rounded-2xl bg-arc-cyan text-obsidian font-display font-bold text-lg tracking-wider flex items-center justify-center gap-2 shadow-arc-glow active:scale-[0.98] transition disabled:opacity-60"
-        >
-          <RefreshCw className={`w-5 h-5 ${syncStatus === 'SYNCING' ? 'animate-spin' : ''}`} />
-          {syncStatus === 'SYNCING' ? 'SYNCHRONIZING…' : `SYNC NOW (${syncQueue.length} QUEUED)`}
-        </button>
-
         {/* Conflict Resolution Panel */}
         {syncConflicts.length > 0 && (
-          <div className="arc-panel-crimson rounded-2xl p-3 space-y-2.5">
-            <div className="flex items-center gap-2 text-rose-300 font-semibold text-sm">
+          <div className="arc-panel-crimson rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 text-rose-200 font-semibold text-xs">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               {syncConflicts.length} Version Conflict(s) Detected
             </div>
             <p className="text-xs text-titanium">
-              Remote Google Sheets has a newer version than your offline edit. Choose which version to keep:
+              Supabase has a newer record than your offline edit. Choose which version to keep:
             </p>
             {syncConflicts.map((c) => (
-              <div key={c.id} className="rounded-xl bg-obsidian/80 border border-stark-crimson/40 p-2.5 space-y-2">
-                <div className="flex justify-between text-xs font-mono">
-                  <span className="text-asgard-gold">{c.table}</span>
+              <div key={c.id} className="rounded-xl bg-obsidian p-2.5 space-y-2 border border-white/[0.06]">
+                <div className="flex justify-between text-xs tabular-nums">
+                  <span className="text-white font-medium">{c.table}</span>
                   <span className="text-titanium">
-                    Local v{c.localRecord.version} vs Sheet v{c.remoteRecord.version}
+                    Local v{c.localRecord.version} vs Cloud v{c.remoteRecord.version}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => handleResolveConflict(c, 'keep_local')}
-                    className="min-h-[44px] rounded-xl bg-doom-emerald border border-arc-cyan/50 text-xs font-semibold text-arc-cyan"
+                    className="min-h-[40px] rounded-xl bg-obsidian-elevated text-xs font-semibold text-arc-cyan"
                   >
-                    Keep Local (Push)
+                    Keep Local
                   </button>
                   <button
                     onClick={() => handleResolveConflict(c, 'keep_remote')}
-                    className="min-h-[44px] rounded-xl bg-obsidian border border-asgard-gold/50 text-xs font-semibold text-asgard-gold"
+                    className="min-h-[40px] rounded-xl bg-obsidian-elevated text-xs font-semibold text-white"
                   >
-                    Use Sheet Version
+                    Use Cloud
                   </button>
                 </div>
               </div>
@@ -149,91 +187,148 @@ export const SyncDrawer: React.FC = () => {
           </div>
         )}
 
-        {/* Google Apps Script Web App Configuration */}
-        <div className="arc-panel rounded-2xl p-3.5 space-y-2.5">
+        {/* Supabase Configuration (3 Clean Matte Inter Fields) */}
+        <div className="rounded-2xl bg-obsidian p-4 space-y-3 border border-white/[0.06]">
           <div className="flex items-center justify-between">
-            <span className="font-display font-bold text-sm text-asgard-gold tracking-wider flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" /> GOOGLE SHEETS CLOUD ENDPOINT
+            <span className="text-sm font-semibold text-white flex items-center gap-2">
+              <Database className="w-4 h-4 text-arc-cyan" /> Supabase Cloud Sync
             </span>
-            <span className="text-[10px] font-mono text-titanium">10-Tab Apps Script</span>
+            <span className="text-[11px] text-titanium">public.arc616_records</span>
           </div>
-          <input
-            type="url"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="https://script.google.com/macros/s/.../exec"
-            className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian border border-armour-green/70 text-xs font-mono text-white placeholder:text-titanium/50 focus:outline-none focus:border-arc-cyan"
-          />
-          <input
-            type="password"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="Optional ARC616_TOKEN secret"
-            className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian border border-armour-green/70 text-xs font-mono text-white placeholder:text-titanium/50 focus:outline-none focus:border-arc-cyan"
-          />
+
+          <label className="block space-y-1">
+            <span className="text-xs text-titanium">Supabase Project URL</span>
+            <input
+              type="url"
+              value={supabaseUrl}
+              onChange={(e) => setSupabaseUrl(e.target.value)}
+              placeholder="https://your-project-ref.supabase.co"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-xs text-white placeholder:text-titanium/55 focus:outline-none focus:border-arc-cyan"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-xs text-titanium">Publishable / Anon Key</span>
+            <input
+              type="password"
+              value={supabaseAnonKey}
+              onChange={(e) => setSupabaseAnonKey(e.target.value)}
+              placeholder="sb_publishable_... or eyJhbGciOi..."
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-xs text-white placeholder:text-titanium/55 focus:outline-none focus:border-arc-cyan"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-xs text-titanium">Sync Profile ID (enter the same ID on another phone)</span>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={syncProfileId}
+                onChange={(e) => setSyncProfileId(e.target.value)}
+                placeholder="UUID namespace"
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-xs text-white tabular-nums focus:outline-none focus:border-arc-cyan"
+              />
+              <button
+                type="button"
+                onClick={handleCopyProfileId}
+                className="min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.08] text-xs font-medium text-arc-cyan flex items-center gap-1.5 shrink-0 active:scale-95 transition"
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </label>
+
+          {/* Primary Action Row: Sync Now */}
+          <button
+            type="button"
+            onClick={handleSyncClick}
+            disabled={busy || syncStatus === 'SYNCING'}
+            className="w-full min-h-[48px] rounded-xl bg-arc-cyan text-ink-dark font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${syncStatus === 'SYNCING' ? 'animate-spin' : ''}`} />
+            {syncStatus === 'SYNCING' ? 'Syncing…' : `Sync Now (${syncQueue.length} queued)`}
+          </button>
+
+          {/* Secondary Action Row: Test Connection & Restore from Cloud */}
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={saveEndpoint}
+              type="button"
+              onClick={handleTest}
               disabled={busy}
-              className="min-h-[46px] rounded-xl bg-doom-emerald border border-armour-green text-white text-xs font-semibold active:scale-95 transition"
+              className="min-h-[44px] rounded-xl bg-obsidian-elevated border border-white/[0.08] text-white text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
             >
-              Save Endpoint
+              <PlugZap className="w-4 h-4 text-arc-cyan" /> Test Connection
             </button>
             <button
-              onClick={doRestore}
-              disabled={busy || !urlInput.trim()}
-              className="min-h-[46px] rounded-xl bg-obsidian border border-asgard-gold/50 text-asgard-gold text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95 transition"
+              type="button"
+              onClick={handleRestore}
+              disabled={busy}
+              className="min-h-[44px] rounded-xl bg-obsidian-elevated border border-white/[0.08] text-white text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
             >
-              <CloudDownload className="w-4 h-4" /> Restore from Sheets
+              <CloudDownload className="w-4 h-4 text-arc-cyan" /> Restore from Cloud
             </button>
           </div>
         </div>
 
-        {/* Offline Backup Export / Import */}
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            onClick={handleExportJSON}
-            className="min-h-[48px] rounded-xl bg-obsidian border border-armour-green/70 text-xs font-semibold text-white flex flex-col items-center justify-center gap-1 py-2 active:scale-95"
-          >
-            <Download className="w-4 h-4 text-arc-cyan" />
-            Export JSON
-          </button>
-          <button
-            onClick={handleExportCSV}
-            className="min-h-[48px] rounded-xl bg-obsidian border border-armour-green/70 text-xs font-semibold text-white flex flex-col items-center justify-center gap-1 py-2 active:scale-95"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-asgard-gold" />
-            Export CSV
-          </button>
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="min-h-[48px] rounded-xl bg-obsidian border border-armour-green/70 text-xs font-semibold text-white flex flex-col items-center justify-center gap-1 py-2 active:scale-95"
-          >
-            <Upload className="w-4 h-4 text-emerald-400" />
-            Import JSON
-          </button>
-          <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={onFileImport} />
+        {/* Pure Local File Backup (Always Available Offline) */}
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-titanium">Local File Backup (Offline)</div>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={handleExportJSON}
+              className="min-h-[48px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex flex-col items-center justify-center gap-1 py-2 active:scale-95"
+            >
+              <Download className="w-4 h-4 text-arc-cyan" />
+              Export JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="min-h-[48px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex flex-col items-center justify-center gap-1 py-2 active:scale-95"
+            >
+              <Upload className="w-4 h-4 text-arc-cyan" />
+              Import JSON
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="min-h-[48px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex flex-col items-center justify-center gap-1 py-2 active:scale-95"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-titanium-bright" />
+              Export CSV
+            </button>
+            <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={onFileImport} />
+          </div>
         </div>
 
         {statusFeedback && (
-          <div className="rounded-xl bg-doom-emerald/40 border border-arc-cyan/40 p-2.5 text-xs text-arc-cyan flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{statusFeedback}</span>
+          <div
+            className={`rounded-xl p-3 text-xs flex items-center gap-2 border ${
+              statusFeedback.ok
+                ? 'bg-obsidian-elevated border-arc-cyan/40 text-arc-cyan'
+                : 'bg-stark-crimson/15 border-stark-crimson/40 text-rose-200'
+            }`}
+          >
+            {statusFeedback.ok ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{statusFeedback.text}</span>
           </div>
         )}
 
         {/* Recent Sync Log */}
         {syncLog.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-mono uppercase text-titanium">Recent Sync Telemetry</div>
-            <div className="space-y-1 max-h-32 overflow-y-auto">
+            <div className="text-xs font-medium text-titanium">Recent Sync Log</div>
+            <div className="divide-y divide-white/[0.06] max-h-32 overflow-y-auto">
               {syncLog.slice(0, 6).map((log) => (
-                <div
-                  key={log.id}
-                  className="text-[11px] font-mono flex items-center justify-between bg-obsidian/70 border border-armour-green/40 rounded-lg px-2.5 py-1.5"
-                >
-                  <span className="truncate pr-2 text-titanium-bright">{log.message}</span>
-                  <span className="text-titanium shrink-0">
+                <div key={log.id} className="text-xs flex items-center justify-between py-2 gap-2">
+                  <span className="truncate text-titanium-bright">{log.message}</span>
+                  <span className="text-titanium shrink-0 tabular-nums">
                     {new Date(log.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>

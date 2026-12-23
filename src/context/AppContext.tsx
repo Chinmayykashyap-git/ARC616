@@ -43,10 +43,12 @@ import {
   importJSONBackup,
   registerBackgroundSyncIfSupported,
   resolveConflict,
-  restoreAllFromGoogleSheets,
+  restoreAllFromCloud,
   runCloudSync,
+  testSupabaseConnection,
   verifyConnectivity,
 } from '../services/syncEngine';
+import { SupabaseConfig } from '../services/supabaseClient';
 import { calculateEstimated1RM, computeActiveStreak } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { seedSampleTwoCycles } from '../data/demoHistory';
@@ -120,8 +122,9 @@ interface AppContextValue {
   lastSyncedAt: string | null;
   syncMessage: string;
   triggerSync: () => Promise<void>;
+  handleTestSupabase: (cfg?: SupabaseConfig) => Promise<{ ok: boolean; latencyMs?: number; message: string }>;
   handleResolveConflict: (conflict: SyncConflict, choice: 'keep_local' | 'keep_remote') => Promise<void>;
-  handleRestoreFromSheets: () => Promise<{ ok: boolean; message: string }>;
+  handleRestoreFromCloud: () => Promise<{ ok: boolean; message: string }>;
   handleExportJSON: () => Promise<void>;
   handleExportCSV: () => Promise<void>;
   handleImportJSON: (text: string) => Promise<{ ok: boolean; message: string }>;
@@ -282,45 +285,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return hydratedProfile;
   }, []);
 
-  const triggerSync = useCallback(async (overrideProfile?: UserProfile) => {
+  const triggerSync = useCallback(async () => {
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
     setSyncStatus('SYNCING');
     try {
-      const targetProfile = overrideProfile || profileRef.current;
-      const result = await runCloudSync(targetProfile);
+      const result = await runCloudSync();
       setSyncStatus(result.status);
       setSyncMessage(result.message);
-      const db = await getDB();
-      const [queue, conflicts, logs, meta] = await Promise.all([
-        db.getAll('sync_queue'),
-        db.getAll('sync_conflicts'),
-        db.getAll('SYNC_LOG'),
-        db.get('app_meta', 'lastSyncedAt'),
-      ]);
-      setSyncQueue(queue);
-      setSyncConflicts(conflicts);
-      setSyncLog(logs.sort((a, b) => b.syncedAt.localeCompare(a.syncedAt)).slice(0, 40));
-      if (meta?.value) setLastSyncedAt(meta.value);
-      if (result.pushed > 0) {
-        showToast(`Synced ${result.pushed} record(s) to Google Sheets`);
+      if (result.pulled > 0) {
+        await reloadAll();
+      } else {
+        const db = await getDB();
+        const [queue, conflicts, logs, meta] = await Promise.all([
+          db.getAll('sync_queue'),
+          db.getAll('sync_conflicts'),
+          db.getAll('SYNC_LOG'),
+          db.get('app_meta', 'lastSyncedAt'),
+        ]);
+        setSyncQueue(queue);
+        setSyncConflicts(conflicts);
+        setSyncLog(logs.sort((a, b) => b.syncedAt.localeCompare(a.syncedAt)).slice(0, 40));
+        if (meta?.value) setLastSyncedAt(meta.value);
+      }
+      if (result.pushed > 0 || result.pulled > 0) {
+        showToast(result.message);
       }
     } finally {
       isSyncingRef.current = false;
     }
-  }, [showToast]);
+  }, [reloadAll, showToast]);
 
   useEffect(() => {
     let mounted = true;
-    reloadAll().then(async (loadedProfile) => {
+    reloadAll().then(async () => {
       if (!mounted) return;
-      const ping = await verifyConnectivity(loadedProfile);
+      const ping = await verifyConnectivity();
       if (!mounted) return;
       if (!ping.reachable) {
-        setSyncStatus('OFFLINE (LOCAL)');
+        setSyncStatus(ping.configured && navigator.onLine ? 'SYNC ERROR' : 'OFFLINE (LOCAL)');
         setSyncMessage(ping.message);
       } else if (ping.configured) {
-        await triggerSync(loadedProfile);
+        await triggerSync();
       } else {
         setSyncStatus('ONLINE');
         setSyncMessage(ping.message);
@@ -482,7 +488,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveTabState('home');
       setSecondaryView(null);
       showToast(`Welcome to ARC 616, ${saved.athleteName}`);
-      triggerSync(saved);
+      triggerSync();
       if (!isRunningStandalone()) {
         try {
           localStorage.removeItem(INSTALL_DISMISSED_KEY);
@@ -512,9 +518,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProfile(saved);
       await refreshQueueCount();
       showToast('Profile saved locally');
-      if (partial.appsScriptUrl !== undefined) {
-        triggerSync(saved);
-      }
+      triggerSync();
     },
     [refreshQueueCount, showToast, triggerSync]
   );
@@ -814,7 +818,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       await reloadAll();
       registerBackgroundSyncIfSupported();
-      triggerSync(result.updatedProfile);
+      triggerSync();
     },
     [activeWorkout, latestRecovery?.readinessScore, personalRecords, reloadAll, stopRestTimer, triggerSync]
   );
@@ -899,8 +903,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [reloadAll, showToast, triggerSync]
   );
 
-  const handleRestoreFromSheets = useCallback(async () => {
-    const res = await restoreAllFromGoogleSheets(profileRef.current);
+  const handleTestSupabase = useCallback(async (cfg?: SupabaseConfig) => {
+    return testSupabaseConnection(cfg);
+  }, []);
+
+  const handleRestoreFromCloud = useCallback(async () => {
+    const res = await restoreAllFromCloud();
     if (res.ok) {
       await reloadAll();
       showToast(res.message);
@@ -975,8 +983,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastSyncedAt,
     syncMessage,
     triggerSync: () => triggerSync(),
+    handleTestSupabase,
     handleResolveConflict,
-    handleRestoreFromSheets,
+    handleRestoreFromCloud,
     handleExportJSON,
     handleExportCSV,
     handleImportJSON,

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   Cloud,
+  Download,
   ExternalLink,
   Plus,
   RotateCcw,
@@ -11,6 +12,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Upload,
   User,
   Utensils,
 } from 'lucide-react';
@@ -45,6 +47,9 @@ export const ProfilePage: React.FC = () => {
     resetApp,
     isStandalonePWA,
     setShowInstallPrompt,
+    handleExportJSON,
+    handleImportJSON,
+    showToast,
   } = useApp();
 
   const [unit, setUnit] = useState<'kg' | 'lb'>(profile.defaultUnit || 'kg');
@@ -88,6 +93,16 @@ export const ProfilePage: React.FC = () => {
 
   const [confirmReset, setConfirmReset] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const backupFileRef = useRef<HTMLInputElement>(null);
+
+  const onBackupImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = await handleImportJSON(text);
+    showToast(res.message);
+    e.target.value = '';
+  };
 
   const liveWeightKg = latestWeightKg > 0 ? latestWeightKg : fromDisplayWeight(startingWeightDisplay, unit);
   const liveBMR = useMemo(() => calculateBMR(liveWeightKg, heightCm, age, sex), [age, heightCm, liveWeightKg, sex]);
@@ -689,15 +704,15 @@ export const ProfilePage: React.FC = () => {
         )}
       </form>
 
-      {/* Google Sheets Cloud Sync & Demo Seeder */}
-      <div className="arc-panel rounded-2xl p-4 space-y-2.5">
+      {/* Supabase Cloud Sync & Pure JSON Backup Fallback */}
+      <div className="arc-panel rounded-2xl p-4 space-y-3">
         <div className="text-base font-semibold text-white flex items-center gap-2">
-          <Cloud className="w-4 h-4 text-arc-cyan" /> Google Sheets Cloud Sync
+          <Cloud className="w-4 h-4 text-arc-cyan" /> Supabase Cloud Sync & Backup
         </div>
         <ol className="text-xs text-titanium space-y-1 list-decimal list-inside leading-relaxed">
-          <li>Create a Google Sheet and open Extensions → Apps Script.</li>
-          <li>Paste <code>google-apps-script/Code.gs</code> and run <code>initializeArc616Spreadsheet()</code>.</li>
-          <li>Deploy as a Web App and paste the URL in the Sync Vault.</li>
+          <li>Create a free project on Supabase and run <code>supabase/schema.sql</code> in SQL Editor.</li>
+          <li>Open Sync Vault below and paste your Project URL + Publishable/Anon Key.</li>
+          <li>Use the same Sync Profile ID on another device to sync or restore seamlessly.</li>
         </ol>
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
@@ -714,6 +729,24 @@ export const ProfilePage: React.FC = () => {
           >
             <Sparkles className="w-4 h-4 text-arc-cyan" /> Seed 2 Cycles
           </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06]">
+          <button
+            type="button"
+            onClick={handleExportJSON}
+            className="min-h-[44px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex items-center justify-center gap-1.5"
+          >
+            <Download className="w-4 h-4 text-arc-cyan" /> Export JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => backupFileRef.current?.click()}
+            className="min-h-[44px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex items-center justify-center gap-1.5"
+          >
+            <Upload className="w-4 h-4 text-arc-cyan" /> Import JSON
+          </button>
+          <input ref={backupFileRef} type="file" accept="application/json" className="hidden" onChange={onBackupImport} />
         </div>
       </div>
 
