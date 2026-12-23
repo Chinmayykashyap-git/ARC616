@@ -102,8 +102,8 @@ export const PlateLoaderSVG: React.FC<PlateLoaderSVGProps> = ({
               width="10"
               height="32"
               rx="2"
-              fill="#8CE6AE"
-              stroke="#111B1C"
+              fill="#9CC8BA"
+              stroke="#0B0D0F"
               strokeWidth="1"
             />
           )}

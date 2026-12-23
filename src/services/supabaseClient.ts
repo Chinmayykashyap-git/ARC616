@@ -9,17 +9,18 @@ export interface SupabaseConfig {
 
 const STORAGE_KEY = 'arc616_supabase_config_v1';
 
+const DEFAULT_SUPABASE_URL =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ||
+  'https://wjwmbqtiyqsyebsbespz.supabase.co';
+
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
+  'sb_publishable_5r5JPIZRhhBJIhpeH-aCCw_G3WP4Tn6';
+
 let cachedKey = '';
 let cachedClient: SupabaseClient | null = null;
 
-function readEnvDefaults(): { url: string; anonKey: string } {
-  const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
-  const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
-  return { url, anonKey };
-}
-
 export function getSupabaseConfig(): SupabaseConfig {
-  const env = readEnvDefaults();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -29,15 +30,15 @@ export function getSupabaseConfig(): SupabaseConfig {
         localStorage.setItem(
           STORAGE_KEY,
           JSON.stringify({
-            supabaseUrl: parsed.supabaseUrl || '',
-            supabaseAnonKey: parsed.supabaseAnonKey || '',
+            supabaseUrl: parsed.supabaseUrl ?? '',
+            supabaseAnonKey: parsed.supabaseAnonKey ?? '',
             syncProfileId,
           })
         );
       }
       return {
-        supabaseUrl: (parsed.supabaseUrl || '').trim() || env.url,
-        supabaseAnonKey: (parsed.supabaseAnonKey || '').trim() || env.anonKey,
+        supabaseUrl: (parsed.supabaseUrl || '').trim() || DEFAULT_SUPABASE_URL,
+        supabaseAnonKey: (parsed.supabaseAnonKey || '').trim() || DEFAULT_SUPABASE_PUBLISHABLE_KEY,
         syncProfileId,
       };
     }
@@ -46,22 +47,15 @@ export function getSupabaseConfig(): SupabaseConfig {
   }
 
   const initial: SupabaseConfig = {
-    supabaseUrl: env.url,
-    supabaseAnonKey: env.anonKey,
+    supabaseUrl: DEFAULT_SUPABASE_URL,
+    supabaseAnonKey: DEFAULT_SUPABASE_PUBLISHABLE_KEY,
     syncProfileId: generateUUID(),
   };
 
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        supabaseUrl: '',
-        supabaseAnonKey: '',
-        syncProfileId: initial.syncProfileId,
-      })
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
   } catch {
-    // Ignore storage write error
+    // Ignore storage error
   }
 
   return initial;
@@ -80,10 +74,9 @@ export function saveSupabaseConfig(partial: Partial<SupabaseConfig>): SupabaseCo
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // Ignore storage errors
+    // Ignore storage error
   }
 
-  // Invalidate client cache if URL or key changed
   const nextCacheKey = `${next.supabaseUrl}::${next.supabaseAnonKey}`;
   if (nextCacheKey !== cachedKey) {
     cachedClient = null;
@@ -121,4 +114,13 @@ export function getSupabaseClient(cfg?: SupabaseConfig): SupabaseClient | null {
   });
   cachedKey = key;
   return cachedClient;
+}
+
+export function formatRelativeSyncTime(iso: string | null): string {
+  if (!iso) return 'Not synced yet';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 45) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
 }

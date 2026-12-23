@@ -53,16 +53,16 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
       <div className="flex items-center justify-between gap-3">
         <div className="w-[148px] h-[148px] shrink-0">
           <svg viewBox="0 0 200 200" className="w-full h-full" role="img" aria-label="Goals Radial Progress Rings">
-            <circle cx="100" cy="100" r="92" fill="rgba(6,24,22,0.75)" stroke="rgba(167,243,208,0.14)" strokeWidth="1" />
+            <circle cx="100" cy="100" r="92" fill="#0B0D0F" stroke="#1E2328" strokeWidth="1" />
 
             {/* Outer Track: Weight Goal */}
-            <circle cx="100" cy="100" r={outerR} fill="none" stroke="rgba(167,243,208,0.12)" strokeWidth="9" />
+            <circle cx="100" cy="100" r={outerR} fill="none" stroke="#1E2328" strokeWidth="9" />
             <circle
               cx="100"
               cy="100"
               r={outerR}
               fill="none"
-              stroke="#A7F3D0"
+              stroke="#9CC8BA"
               strokeWidth="9"
               strokeLinecap="round"
               strokeDasharray={outerCirc}
@@ -72,13 +72,13 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
             />
 
             {/* Middle Track: Protein */}
-            <circle cx="100" cy="100" r={protR} fill="none" stroke="rgba(216,178,124,0.12)" strokeWidth="7" />
+            <circle cx="100" cy="100" r={protR} fill="none" stroke="#1E2328" strokeWidth="7" />
             <circle
               cx="100"
               cy="100"
               r={protR}
               fill="none"
-              stroke="#5F877B"
+              stroke="#678380"
               strokeWidth="7"
               strokeLinecap="round"
               strokeDasharray={protCirc}
@@ -88,13 +88,13 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
             />
 
             {/* Inner Track: Calories */}
-            <circle cx="100" cy="100" r={calR} fill="none" stroke="rgba(52,211,153,0.12)" strokeWidth="6" />
+            <circle cx="100" cy="100" r={calR} fill="none" stroke="#1E2328" strokeWidth="6" />
             <circle
               cx="100"
               cy="100"
               r={calR}
               fill="none"
-              stroke={calOver ? '#E05252' : '#34D399'}
+              stroke={calOver ? '#D95F5F' : '#435558'}
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={calCirc}
@@ -107,7 +107,7 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               x="100"
               y="92"
               textAnchor="middle"
-              fill="#F3F6F5"
+              fill="#FFFFFF"
               fontFamily="Inter, sans-serif"
               fontWeight="700"
               fontSize="21"
@@ -118,7 +118,7 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               x="100"
               y="108"
               textAnchor="middle"
-              fill="#8CE6AE"
+              fill="#9CC8BA"
               fontFamily="Inter, sans-serif"
               fontSize="10"
               fontWeight="600"
@@ -129,7 +129,7 @@ export const ArcReactorGauge: React.FC<ArcReactorGaugeProps> = ({
               x="100"
               y="123"
               textAnchor="middle"
-              fill="#8A9B9A"
+              fill="#838D96"
               fontFamily="Inter, sans-serif"
               fontSize="9.5"
             >

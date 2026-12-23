@@ -244,7 +244,7 @@ export const SEED_ARC616_ROUTINES: RoutineDay[] = [
     shortTitle: 'Delts + Arms ★',
     category: 'arm_priority',
     focusSummary: 'PRIORITY SESSION — Capped lateral & rear delts, thick long/lateral triceps, peaked biceps, brachialis, and forearms with elbow-smart selection.',
-    colorHex: '#8CE6AE',
+    colorHex: '#9CC8BA',
     estimatedMinutes: 70,
     exercises: [
       {
@@ -406,7 +406,7 @@ export const SEED_ARC616_ROUTINES: RoutineDay[] = [
     shortTitle: 'Upper + Arms ★',
     category: 'arm_priority',
     focusSummary: 'Upper chest & back thickness stimulus paired with second high-frequency arm & side-delt specialization wave.',
-    colorHex: '#B8F5CE',
+    colorHex: '#9CC8BA',
     estimatedMinutes: 70,
     exercises: [
       {

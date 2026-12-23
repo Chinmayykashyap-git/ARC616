@@ -19,17 +19,17 @@ interface MuscleMapSVGProps {
 }
 
 function getHeatColor(score: number, mode: HeatmapMode): string {
-  if (score <= 5) return 'rgba(138, 155, 154, 0.14)';
+  if (score <= 5) return 'rgba(131, 141, 150, 0.14)';
   if (mode === 'recovery') {
-    if (score >= 70) return '#E55A54';
-    if (score >= 45) return '#C57B57';
-    if (score >= 25) return '#66A88A';
-    return '#8CE6AE';
+    if (score >= 70) return '#D95F5F';
+    if (score >= 45) return '#A67C65';
+    if (score >= 25) return '#66877F';
+    return '#9CC8BA';
   }
-  if (score >= 85) return '#B8F5CE';
-  if (score >= 60) return '#8CE6AE';
-  if (score >= 35) return '#4E9A76';
-  return '#2B5549';
+  if (score >= 85) return '#B8DDD1';
+  if (score >= 60) return '#9CC8BA';
+  if (score >= 35) return '#587870';
+  return '#2C3B3D';
 }
 
 export const MuscleMapSVG: React.FC<MuscleMapSVGProps> = ({
@@ -46,16 +46,16 @@ export const MuscleMapSVG: React.FC<MuscleMapSVGProps> = ({
 
   const fillFor = (m: MuscleGroup) => {
     if (isDailyTarget) {
-      if (primarySet.has(m)) return '#8CE6AE';
-      if (secondarySet.has(m)) return '#4A7268';
-      return 'rgba(138, 155, 154, 0.14)';
+      if (primarySet.has(m)) return '#9CC8BA';
+      if (secondarySet.has(m)) return '#435558';
+      return 'rgba(131, 141, 150, 0.14)';
     }
     return getHeatColor(heatmap?.[m]?.intensityScore ?? 0, mode);
   };
 
   const strokeFor = (m: MuscleGroup) => {
-    if (selectedMuscle === m) return '#F3F6F5';
-    return '#111B1C';
+    if (selectedMuscle === m) return '#FFFFFF';
+    return '#0B0D0F';
   };
 
   const strokeWidthFor = (m: MuscleGroup) => (selectedMuscle === m ? 2 : 0.9);
@@ -178,18 +178,18 @@ export const MuscleMapSVG: React.FC<MuscleMapSVGProps> = ({
           <div className="flex items-center gap-1">
             {mode === 'recovery' ? (
               <>
-                <span className="w-5 h-2 rounded bg-[#8CE6AE]" />
-                <span className="w-5 h-2 rounded bg-[#66A88A]" />
-                <span className="w-5 h-2 rounded bg-[#C57B57]" />
-                <span className="w-5 h-2 rounded bg-[#E55A54]" />
+                <span className="w-5 h-2 rounded bg-[#9CC8BA]" />
+                <span className="w-5 h-2 rounded bg-[#5D8078]" />
+                <span className="w-5 h-2 rounded bg-[#A6785E]" />
+                <span className="w-5 h-2 rounded bg-[#D95F5F]" />
               </>
             ) : (
               <>
-                <span className="w-5 h-2 rounded bg-[#1E2C2E]" />
-                <span className="w-5 h-2 rounded bg-[#2B5549]" />
-                <span className="w-5 h-2 rounded bg-[#4E9A76]" />
-                <span className="w-5 h-2 rounded bg-[#8CE6AE]" />
-                <span className="w-5 h-2 rounded bg-[#B8F5CE]" />
+                <span className="w-5 h-2 rounded bg-[#1E2328]" />
+                <span className="w-5 h-2 rounded bg-[#2B3B3A]" />
+                <span className="w-5 h-2 rounded bg-[#4A6B64]" />
+                <span className="w-5 h-2 rounded bg-[#7AA699]" />
+                <span className="w-5 h-2 rounded bg-[#9CC8BA]" />
               </>
             )}
           </div>

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Check,
@@ -9,6 +9,7 @@ import {
   Flame,
   Maximize2,
   Minimize2,
+  Pause,
   Play,
   Plus,
   Timer,
@@ -37,23 +38,42 @@ function triggerHaptic(pattern: number | number[]) {
   }
 }
 
+function formatStopwatch(startedAtIso: string, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((nowMs - new Date(startedAtIso).getTime()) / 1000));
+  const hrs = Math.floor(diffSec / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  const secs = diffSec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+function formatRestCompact(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 interface SwipeSetRowProps {
   setItem: WorkoutSet;
+  isActiveRow: boolean;
   pulseBadge?: string | null;
   onUpdate: (patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'setType' | 'completed'>>) => void;
   onDelete: () => void;
 }
 
 const SET_TYPES: { id: SetType; label: string; style: string }[] = [
-  { id: 'working', label: 'W', style: 'border-armour-green text-arc-cyan bg-doom-emerald/40' },
-  { id: 'warmup', label: 'WU', style: 'border-slate-600 text-slate-300 bg-slate-800/60' },
-  { id: 'dropset', label: 'D', style: 'border-asgard-gold/60 text-asgard-gold bg-asgard-gold/15' },
-  { id: 'failure', label: 'F', style: 'border-stark-crimson text-rose-300 bg-stark-crimson/25' },
+  { id: 'working', label: 'W', style: 'border-[#1E2328] text-[#9CC8BA] bg-[#1E2328]' },
+  { id: 'warmup', label: 'WU', style: 'border-[#1E2328] text-[#838D96] bg-[#0B0D0F]' },
+  { id: 'dropset', label: 'D', style: 'border-[#9CC8BA]/35 text-[#9CC8BA] bg-[#1E2328]' },
+  { id: 'failure', label: 'F', style: 'border-[#D95F5F]/50 text-[#D95F5F] bg-[#1B1415]' },
 ];
 
-const SwipeSetRow: React.FC<SwipeSetRowProps> = ({ setItem, pulseBadge, onUpdate, onDelete }) => {
+const SwipeSetRow: React.FC<SwipeSetRowProps> = ({ setItem, isActiveRow, pulseBadge, onUpdate, onDelete }) => {
   const startX = useRef<number | null>(null);
   const [offsetX, setOffsetX] = useState(0);
+  const [expandedCompleted, setExpandedCompleted] = useState(false);
 
   const onTouchStart = (e: React.TouchEvent) => {
     startX.current = e.touches[0].clientX;
@@ -84,13 +104,13 @@ const SwipeSetRow: React.FC<SwipeSetRowProps> = ({ setItem, pulseBadge, onUpdate
   };
 
   const typeMeta = SET_TYPES.find((t) => t.id === setItem.setType) || SET_TYPES[0];
+  const showSteppers = !setItem.completed || expandedCompleted;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl">
-      {/* Swipe Hint Underlays */}
-      <div className="absolute inset-0 flex items-center justify-between px-4 text-xs font-mono font-bold pointer-events-none">
-        <span className="text-emerald-400">COMPLETE →</span>
-        <span className="text-rose-400">← DELETE</span>
+    <div className="relative overflow-hidden border-t border-[#1E2328] first:border-t-0">
+      <div className="absolute inset-0 flex items-center justify-between px-3 text-[11px] font-medium pointer-events-none">
+        <span className="text-[#9CC8BA]">Complete →</span>
+        <span className="text-[#D95F5F]">← Delete</span>
       </div>
 
       <div
@@ -98,128 +118,147 @@ const SwipeSetRow: React.FC<SwipeSetRowProps> = ({ setItem, pulseBadge, onUpdate
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
         style={{ transform: `translateX(${offsetX}px)` }}
-        className={`relative rounded-2xl border p-2.5 space-y-2 transition-transform duration-150 ${
-          pulseBadge
-            ? 'champagne-pulse bg-doom-emerald/55 border-asgard-gold'
-            : setItem.completed
-            ? 'bg-doom-emerald/45 border-arc-cyan/60'
-            : setItem.setType === 'failure'
-            ? 'bg-stark-crimson/15 border-stark-crimson/60'
-            : 'bg-obsidian/92 border-armour-green/60'
+        className={`relative bg-[#14181B] py-2.5 transition-transform duration-150 ${
+          pulseBadge ? 'champagne-pulse' : ''
         }`}
       >
-        {/* Top Row: Set # + Type + RPE + Complete/Delete */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-mono font-bold text-xs text-titanium">SET {setItem.setNumber}</span>
+        {/* Clean 3-Column Table Row: Set | Working Set | Status */}
+        <div className="grid grid-cols-[54px_1fr_auto] items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-[#838D96] tabular-nums">Set {setItem.setNumber}</span>
+            {setItem.setType !== 'working' && (
+              <button
+                type="button"
+                onClick={cycleSetType}
+                className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border ${typeMeta.style}`}
+              >
+                {typeMeta.label}
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setItem.completed && setExpandedCompleted((v) => !v)}
+            className="text-left flex flex-wrap items-center gap-1.5 min-w-0"
+          >
+            <span
+              className={`text-sm tabular-nums ${
+                setItem.completed ? 'text-white font-medium' : isActiveRow ? 'text-white font-semibold' : 'text-[#838D96]'
+              }`}
+            >
+              {setItem.weightKg} kg × {setItem.reps} reps
+            </span>
             {pulseBadge && (
-              <span className="px-2 py-0.5 rounded-full bg-asgard-gold/20 border border-asgard-gold/60 font-mono text-[10px] font-bold text-asgard-gold">
+              <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[#9CC8BA] text-[10px] font-semibold tabular-nums">
                 {pulseBadge}
               </span>
             )}
-            <button
-              onClick={cycleSetType}
-              className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-mono font-bold ${typeMeta.style}`}
-              title="Tap to cycle set type (Working / Warmup / Drop / Failure)"
-            >
-              {typeMeta.label}
-            </button>
-            <button
-              onClick={() => {
-                const nextRpe = setItem.rpe >= 10 ? 7 : Math.round((setItem.rpe + 0.5) * 10) / 10;
-                onUpdate({ rpe: nextRpe });
-              }}
-              className="min-h-[30px] px-2 rounded-lg bg-obsidian border border-armour-green/60 text-[10px] font-mono text-asgard-gold"
-            >
-              RPE {setItem.rpe}
-            </button>
-          </div>
+          </button>
 
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-mono text-titanium">e1RM {setItem.estimated1RM}</span>
+            {showSteppers && (
+              <>
+                <button
+                  type="button"
+                  onClick={cycleSetType}
+                  className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-medium ${typeMeta.style}`}
+                  title="Set type"
+                >
+                  {typeMeta.label}
+                </button>
+                <button
+                  type="button"
+                  onClick={onDelete}
+                  className="w-8 h-8 rounded-lg bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-[#D95F5F] active:scale-[0.98]"
+                  aria-label={`Delete set ${setItem.setNumber}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </button>
+              </>
+            )}
+
             <button
-              onClick={onDelete}
-              className="w-9 h-9 rounded-xl bg-obsidian border border-stark-crimson/50 flex items-center justify-center text-rose-400 active:scale-95"
-              aria-label={`Delete set ${setItem.setNumber}`}
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-            <button
+              type="button"
               onClick={() => onUpdate({ completed: !setItem.completed })}
               data-testid={`complete-set-${setItem.setNumber}`}
-              className={`min-w-[48px] min-h-[48px] rounded-xl border flex items-center justify-center transition active:scale-95 ${
+              className={`min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center transition active:scale-[0.98] ${
                 setItem.completed
-                  ? 'bg-arc-cyan border-arc-cyan text-obsidian shadow-arc-glow'
-                  : 'bg-obsidian border-armour-green text-titanium'
+                  ? 'bg-[#9CC8BA]/15 text-[#9CC8BA]'
+                  : 'bg-[#1E2328] text-[#838D96] border border-white/[0.06]'
               }`}
               aria-label={setItem.completed ? 'Mark set incomplete' : 'Complete set'}
             >
-              <Check className="w-5 h-5 stroke-[2.8]" />
+              <Check className="w-4 h-4" strokeWidth={2.2} />
             </button>
           </div>
         </div>
 
-        {/* Thumb-Ergonomic Oversized Steppers: Weight (-2.5 / +2.5) & Reps (-1 / +1) */}
-        <div className="grid grid-cols-2 gap-2">
-          {/* Weight Control */}
-          <div className="rounded-xl bg-obsidian border border-armour-green/60 p-1.5 flex items-center justify-between gap-1">
-            <button
-              onClick={() => onUpdate({ weightKg: Math.max(0, setItem.weightKg - 2.5) })}
-              className="min-w-[44px] min-h-[48px] rounded-lg bg-doom-emerald/55 border border-armour-green font-mono font-bold text-xs text-white active:scale-95"
-              aria-label="Decrease weight by 2.5 kg"
-            >
-              -2.5
-            </button>
-            <div className="text-center min-w-0 flex-1">
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={setItem.weightKg}
-                onChange={(e) => onUpdate({ weightKg: parseFloat(e.target.value) || 0 })}
-                className="w-full bg-transparent text-center font-mono font-bold text-base text-white focus:outline-none tabular-nums"
-                aria-label="Weight in kg"
-              />
-              <div className="text-[9px] font-mono text-titanium -mt-1">KG</div>
+        {/* Tactile Input Steppers inside #1E2328 for Active / Incomplete or Expanded Sets */}
+        {showSteppers && (
+          <div className="grid grid-cols-2 gap-2 mt-2.5">
+            <div className="rounded-xl bg-[#1E2328] p-1 flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={() => onUpdate({ weightKg: Math.max(0, setItem.weightKg - 2.5) })}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-[#14181B] text-xs font-medium text-white tabular-nums active:scale-[0.98]"
+                aria-label="Decrease weight by 2.5 kg"
+              >
+                -2.5
+              </button>
+              <div className="text-center min-w-0 flex-1">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={setItem.weightKg}
+                  onChange={(e) => onUpdate({ weightKg: parseFloat(e.target.value) || 0 })}
+                  className="w-full bg-transparent text-center font-semibold text-sm text-white focus:outline-none tabular-nums"
+                  aria-label="Weight in kg"
+                />
+                <div className="text-[9px] text-[#838D96] -mt-0.5">kg</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUpdate({ weightKg: setItem.weightKg + 2.5 })}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-[#14181B] text-xs font-medium text-[#9CC8BA] tabular-nums active:scale-[0.98]"
+                aria-label="Increase weight by 2.5 kg"
+              >
+                +2.5
+              </button>
             </div>
-            <button
-              onClick={() => onUpdate({ weightKg: setItem.weightKg + 2.5 })}
-              className="min-w-[44px] min-h-[48px] rounded-lg bg-doom-emerald/55 border border-arc-cyan/50 font-mono font-bold text-xs text-arc-cyan active:scale-95"
-              aria-label="Increase weight by 2.5 kg"
-            >
-              +2.5
-            </button>
-          </div>
 
-          {/* Reps Control */}
-          <div className="rounded-xl bg-obsidian border border-armour-green/60 p-1.5 flex items-center justify-between gap-1">
-            <button
-              onClick={() => onUpdate({ reps: Math.max(0, setItem.reps - 1) })}
-              className="min-w-[44px] min-h-[48px] rounded-lg bg-doom-emerald/55 border border-armour-green font-mono font-bold text-sm text-white active:scale-95"
-              aria-label="Decrease reps by 1"
-            >
-              -1
-            </button>
-            <div className="text-center min-w-0 flex-1">
-              <input
-                type="number"
-                min="0"
-                value={setItem.reps}
-                onChange={(e) => onUpdate({ reps: parseInt(e.target.value, 10) || 0 })}
-                className="w-full bg-transparent text-center font-mono font-bold text-base text-white focus:outline-none tabular-nums"
-                aria-label="Reps"
-              />
-              <div className="text-[9px] font-mono text-titanium -mt-1">REPS</div>
+            <div className="rounded-xl bg-[#1E2328] p-1 flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={() => onUpdate({ reps: Math.max(0, setItem.reps - 1) })}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-[#14181B] text-xs font-medium text-white tabular-nums active:scale-[0.98]"
+                aria-label="Decrease reps by 1"
+              >
+                -1
+              </button>
+              <div className="text-center min-w-0 flex-1">
+                <input
+                  type="number"
+                  min="0"
+                  value={setItem.reps}
+                  onChange={(e) => onUpdate({ reps: parseInt(e.target.value, 10) || 0 })}
+                  className="w-full bg-transparent text-center font-semibold text-sm text-white focus:outline-none tabular-nums"
+                  aria-label="Reps"
+                />
+                <div className="text-[9px] text-[#838D96] -mt-0.5">reps</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUpdate({ reps: setItem.reps + 1 })}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-[#14181B] text-xs font-medium text-[#9CC8BA] tabular-nums active:scale-[0.98]"
+                aria-label="Increase reps by 1"
+              >
+                +1
+              </button>
             </div>
-            <button
-              onClick={() => onUpdate({ reps: setItem.reps + 1 })}
-              className="min-w-[44px] min-h-[48px] rounded-lg bg-doom-emerald/55 border border-asgard-gold/50 font-mono font-bold text-sm text-asgard-gold active:scale-95"
-              aria-label="Increase reps by 1"
-            >
-              +1
-            </button>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -237,6 +276,10 @@ export const TrainPage: React.FC = () => {
     activeWorkout,
     focusMode,
     setFocusMode,
+    restTimer,
+    setRestTimerExpanded,
+    setActiveTab,
+    showToast,
     startWorkoutForDay,
     updateActiveWorkout,
     updateSetField,
@@ -255,6 +298,15 @@ export const TrainPage: React.FC = () => {
   const [recoverySteps, setRecoverySteps] = useState(profile.weekdayStepTarget || 8000);
   const [focusExIdx, setFocusExIdx] = useState(0);
   const [pulseBadges, setPulseBadges] = useState<Record<string, string>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Live 1-second workout stopwatch
+  useEffect(() => {
+    if (!activeWorkout) return;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [activeWorkout]);
 
   const triggerSetUpdateWithFeedback = (
     exIdx: number,
@@ -772,62 +824,71 @@ export const TrainPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-3.5 pb-6">
-      {/* Live Session Telemetry Header */}
-      <div className="arc-panel rounded-2xl p-3.5 space-y-2.5">
+    <div className="space-y-4 pb-8">
+      {/* Biometric Luxury Active Header: Title + Prominent Stopwatch + Subtle Rest Badge */}
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-mono uppercase text-arc-cyan tracking-widest">
-              LIVE SESSION • C{activeWorkout.cycleNumber} D{activeWorkout.dayNumber}
+            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+              CYCLE {activeWorkout.cycleNumber} · ACTIVE SESSION
             </div>
-            <h2 className="font-display font-bold text-xl text-white truncate">{activeWorkout.routineTitle}</h2>
+            <h2 className="text-lg font-semibold text-white truncate mt-0.5">
+              Day {activeWorkout.dayNumber} · {activeWorkout.routineTitle}
+            </h2>
           </div>
+
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setFocusMode(true)}
-              className="w-11 h-11 rounded-xl bg-obsidian border border-asgard-gold/50 flex items-center justify-center text-asgard-gold active:scale-95"
-              aria-label="Enter Gym Flow Focus Mode"
-              title="Gym Flow Focus Mode"
+              className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#9CC8BA] active:scale-[0.98]"
+              aria-label="Enter Focus Mode"
+              title="Focus Mode"
             >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => startRestTimer(90, 'Manual Rest')}
-              className="min-h-[44px] px-3 rounded-xl bg-obsidian border border-arc-cyan/60 text-arc-cyan text-xs font-mono font-bold flex items-center gap-1.5"
-            >
-              <Timer className="w-4 h-4" /> Rest
+              <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
             </button>
             <button
               onClick={() => setConfirmDiscard(true)}
-              className="w-11 h-11 rounded-xl bg-stark-crimson/20 border border-stark-crimson/60 flex items-center justify-center text-rose-300"
+              className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-[#D95F5F] active:scale-[0.98]"
               aria-label="Discard Workout"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 font-mono text-center">
-          <div className="rounded-xl bg-obsidian/80 border border-armour-green/50 py-1.5">
-            <div className="text-[9px] text-titanium">SETS DONE</div>
-            <div className="text-sm font-bold text-white">
-              {completedSetCount}/{totalSetCount}
-            </div>
+        {/* Prominent Stopwatch + Rest Timer Badge */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#1E2328]">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-2xl font-semibold text-white tabular-nums tracking-[-0.02em]">
+              {formatStopwatch(activeWorkout.startedAt, nowMs)}
+            </span>
+            <span className="text-xs text-[#838D96] tabular-nums">
+              {completedSetCount}/{totalSetCount} sets · {liveVolumeKg.toLocaleString()} kg
+            </span>
           </div>
-          <div className="rounded-xl bg-obsidian/80 border border-armour-green/50 py-1.5">
-            <div className="text-[9px] text-titanium">LIVE VOLUME</div>
-            <div className="text-sm font-bold text-arc-cyan">{liveVolumeKg.toLocaleString()} kg</div>
-          </div>
-          <div className="rounded-xl bg-obsidian/80 border border-armour-green/50 py-1.5">
-            <div className="text-[9px] text-titanium">SWIPE HINT</div>
-            <div className="text-[10px] font-bold text-asgard-gold">→ Done / ← Del</div>
-          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              restTimer.remainingSeconds > 0
+                ? setRestTimerExpanded(true)
+                : startRestTimer(90, 'Rest Period')
+            }
+            className={`min-h-[34px] px-3 rounded-full text-xs font-medium tabular-nums flex items-center gap-1.5 active:scale-[0.98] transition ${
+              restTimer.remainingSeconds > 0
+                ? 'bg-[#1E2328] text-[#9CC8BA] border border-[#9CC8BA]/30 arc-pulse'
+                : 'bg-[#1E2328] text-[#838D96]'
+            }`}
+          >
+            <Timer className="w-3.5 h-3.5" strokeWidth={1.75} />
+            {restTimer.remainingSeconds > 0 ? `Rest: ${formatRestCompact(restTimer.remainingSeconds)}` : 'Rest'}
+          </button>
         </div>
       </div>
 
       {/* Collapsible Mid-Session Target Muscles Toggle */}
       <DailyTargetMuscleCard
-        title="Target Muscles"
+        title="TARGET MUSCLES"
         subtitle={`Live anatomy for ${activeWorkout.routineTitle}`}
         targetSummary={activeTargetMuscles}
         nextTrainingRoutine={nextTrainingRoutine}
@@ -839,47 +900,55 @@ export const TrainPage: React.FC = () => {
         defaultCollapsed
       />
 
-      {/* Exercise Logging Cards */}
+      {/* Compact Exercise Cards with Clean 1px Hairline Working Sets Table */}
       {activeWorkout.exercises.map((ex, exIdx) => {
         const delta = getPreviousExerciseDelta(ex.exerciseId, ex.sets, sets, workouts, activeWorkout.workoutId);
         const topWeight = ex.sets[0]?.weightKg || 20;
+        const firstIncompleteId = ex.sets.find((s) => !s.completed)?.id;
 
         return (
-          <div key={ex.configId} className="arc-panel rounded-3xl p-3.5 space-y-2.5">
+          <div key={ex.configId} className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10px] font-mono text-asgard-gold uppercase">
-                  TARGET: {ex.targetSets} × {ex.repRangeMin}–{ex.repRangeMax} • RPE {ex.rpeTarget} • REST {ex.restSeconds}s
+                <h3 className="text-[15px] font-semibold text-white leading-snug">{ex.exerciseName}</h3>
+                <div className="text-[11px] text-[#838D96] tabular-nums mt-0.5">
+                  Target {ex.targetSets} × {ex.repRangeMin}–{ex.repRangeMax} · RPE {ex.rpeTarget} · Rest {ex.restSeconds}s
                 </div>
-                <h3 className="font-display font-bold text-lg text-white leading-tight">{ex.exerciseName}</h3>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => setPlateWeight(topWeight)}
-                  className="w-10 h-10 rounded-xl bg-obsidian border border-armour-green/70 flex items-center justify-center text-asgard-gold active:scale-95"
+                  className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-white active:scale-[0.98]"
                   aria-label="Open Barbell Plate Loader"
                 >
-                  <Disc className="w-4 h-4" />
+                  <Disc className="w-4 h-4" strokeWidth={1.75} />
                 </button>
                 <button
                   onClick={() => setSwapModalExIdx(exIdx)}
-                  className="w-10 h-10 rounded-xl bg-obsidian border border-arc-cyan/50 flex items-center justify-center text-arc-cyan active:scale-95"
+                  className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#9CC8BA] active:scale-[0.98]"
                   aria-label="Substitute Exercise"
                 >
-                  <ArrowLeftRight className="w-4 h-4" />
+                  <ArrowLeftRight className="w-4 h-4" strokeWidth={1.75} />
                 </button>
               </div>
             </div>
 
-            {/* Inline Previous vs Current Comparison Delta */}
             <SessionComparisonBadge delta={delta} />
 
-            {/* Set Rows */}
-            <div className="space-y-2">
+            {/* Hairline Table Header */}
+            <div className="grid grid-cols-[54px_1fr_auto] items-center gap-2 pt-1 pb-1 border-b border-[#1E2328] text-[10px] tracking-[0.14em] uppercase text-[#838D96]">
+              <span>Set</span>
+              <span>Working Set</span>
+              <span>Status</span>
+            </div>
+
+            {/* Clean Hairline Set Rows */}
+            <div>
               {ex.sets.map((s) => (
                 <SwipeSetRow
                   key={s.id}
                   setItem={s}
+                  isActiveRow={s.id === firstIncompleteId}
                   pulseBadge={pulseBadges[s.id]}
                   onUpdate={(patch) => triggerSetUpdateWithFeedback(exIdx, s, patch)}
                   onDelete={() => removeSetFromExercise(exIdx, s.id)}
@@ -887,40 +956,56 @@ export const TrainPage: React.FC = () => {
               ))}
             </div>
 
-            {/* Add Set Thumb Button */}
             <button
               onClick={() => addSetToExercise(exIdx)}
               data-testid={`add-set-${exIdx}`}
-              className="w-full min-h-[48px] rounded-2xl bg-obsidian/80 border border-dashed border-armour-green text-xs font-mono font-bold text-arc-cyan flex items-center justify-center gap-1.5 active:scale-[0.98]"
+              className="w-full min-h-[42px] rounded-xl bg-[#1E2328] text-xs font-medium text-[#838D96] hover:text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
             >
-              <Plus className="w-4 h-4" /> ADD SET
+              <Plus className="w-3.5 h-3.5" strokeWidth={1.75} /> Add Set
             </button>
           </div>
         );
       })}
 
       {/* Session Notes */}
-      <div className="arc-panel rounded-2xl p-3">
-        <label className="block space-y-1">
-          <span className="text-[10px] font-mono uppercase text-titanium">Session Notes / Joint Feedback</span>
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-3.5">
+        <label className="block space-y-1.5">
+          <span className="text-[11px] font-medium text-[#838D96]">Session Notes</span>
           <textarea
             rows={2}
             value={activeWorkout.notes}
             onChange={(e) => updateActiveWorkout((prev) => ({ ...prev, notes: e.target.value }))}
-            placeholder="Pump quality, elbow comfort, cues for next cycle…"
-            className="w-full rounded-xl bg-obsidian border border-armour-green/60 p-2.5 text-xs text-white focus:outline-none focus:border-arc-cyan"
+            placeholder="Joint comfort, pacing, or cues for next cycle…"
+            className="w-full rounded-xl bg-[#1E2328] p-2.5 text-xs text-white placeholder:text-[#838D96]/60 focus:outline-none"
           />
         </label>
       </div>
 
-      {/* Primary Thumb Finish CTA */}
-      <button
-        onClick={() => finishActiveWorkout()}
-        data-testid="finish-workout-btn"
-        className="w-full min-h-[56px] rounded-2xl bg-gradient-to-r from-arc-cyan to-asgard-gold text-obsidian font-display font-bold text-xl tracking-wider shadow-arc-glow active:scale-[0.98] transition"
-      >
-        COMPLETE & COMMIT WORKOUT ({completedSetCount} SETS)
-      </button>
+      {/* Bottom Sticky Action Bar: Pause Workout + Finish Session */}
+      <div className="sticky bottom-[72px] z-20 pt-2">
+        <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#0B0D0F]/95 border border-[#1E2328] p-2">
+          <button
+            type="button"
+            onClick={() => {
+              showToast('Workout paused — saved locally');
+              setActiveTab('home');
+            }}
+            className="min-h-[48px] rounded-xl bg-[#1E2328] text-white font-medium text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform duration-100 ease-out"
+          >
+            <Pause className="w-4 h-4 text-[#838D96]" strokeWidth={1.75} />
+            Pause Workout
+          </button>
+          <button
+            type="button"
+            onClick={() => finishActiveWorkout()}
+            data-testid="finish-workout-btn"
+            className="min-h-[48px] rounded-xl bg-[#1E2328] text-[#9CC8BA] border border-[#9CC8BA]/25 font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform duration-100 ease-out"
+          >
+            <Check className="w-4 h-4" strokeWidth={2} />
+            Finish Session
+          </button>
+        </div>
+      </div>
 
       {/* Substitution Modal */}
       {swapModalExIdx !== null && (

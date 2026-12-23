@@ -57,30 +57,30 @@ export const WeightTrajectoryChart: React.FC<Props> = ({ profile, metrics }) => 
         <div className="h-[220px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-              <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
               <YAxis
                 domain={[minVal, maxVal]}
-                tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }}
+                tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#111B1C',
-                  border: '1px solid rgba(255,255,255,0.08)',
+                  backgroundColor: '#0B0D0F',
+                  border: '1px solid #1E2328',
                   borderRadius: 12,
                   fontSize: 11,
                   fontFamily: 'Inter',
                 }}
-                labelStyle={{ color: '#8CE6AE', fontWeight: 600 }}
+                labelStyle={{ color: '#9CC8BA', fontWeight: 600 }}
               />
-              {dispTarget > 0 && <ReferenceLine y={dispTarget} stroke="#5F877B" strokeDasharray="4 4" />}
+              {dispTarget > 0 && <ReferenceLine y={dispTarget} stroke="#435558" strokeDasharray="4 4" />}
               <Line
                 type="monotone"
                 dataKey="targetWeight"
                 name={`Target (${unit})`}
-                stroke="#5F877B"
+                stroke="#435558"
                 strokeWidth={1.6}
                 strokeDasharray="5 4"
                 dot={false}
@@ -89,19 +89,19 @@ export const WeightTrajectoryChart: React.FC<Props> = ({ profile, metrics }) => 
                 type="monotone"
                 dataKey="actualWeight"
                 name={`Scale (${unit})`}
-                stroke="#8A9B9A"
+                stroke="#838D96"
                 strokeWidth={1.4}
-                dot={{ r: 3, fill: '#8A9B9A' }}
+                dot={{ r: 3, fill: '#838D96' }}
                 connectNulls
               />
               <Line
                 type="monotone"
                 dataKey="rollingAvg7d"
                 name={`7-Day Avg (${unit})`}
-                stroke="#8CE6AE"
+                stroke="#9CC8BA"
                 strokeWidth={2.5}
-                dot={{ r: 3.5, fill: '#8CE6AE', strokeWidth: 0 }}
-                activeDot={{ r: 5.5, fill: '#F3F6F5' }}
+                dot={{ r: 3.5, fill: '#9CC8BA', strokeWidth: 0 }}
+                activeDot={{ r: 5.5, fill: '#FFFFFF' }}
                 connectNulls
               />
             </LineChart>

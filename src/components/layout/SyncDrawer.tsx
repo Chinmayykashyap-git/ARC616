@@ -14,7 +14,11 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { getSupabaseConfig, saveSupabaseConfig } from '../../services/supabaseClient';
+import {
+  formatRelativeSyncTime,
+  getSupabaseConfig,
+  saveSupabaseConfig,
+} from '../../services/supabaseClient';
 
 export const SyncDrawer: React.FC = () => {
   const {
@@ -145,7 +149,7 @@ export const SyncDrawer: React.FC = () => {
           <div className="rounded-xl bg-obsidian-elevated p-2.5 text-center">
             <div className="text-[11px] text-titanium">Last Sync</div>
             <div className="text-xs text-white mt-0.5 truncate">
-              {lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Local Only'}
+              {lastSyncedAt ? formatRelativeSyncTime(lastSyncedAt) : 'Local Only'}
             </div>
           </div>
         </div>

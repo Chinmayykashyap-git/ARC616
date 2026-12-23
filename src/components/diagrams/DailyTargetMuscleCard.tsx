@@ -55,7 +55,14 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
   const displayMode = isRest && !showNextPreview ? 'recovery' : 'daily-target';
 
   const resolvedTitle =
-    title || (isRest ? 'Recovery Status & Next Session' : "Today's Target Muscles");
+    title || (isRest ? 'RECOVERY STATUS & NEXT SESSION' : "TODAY'S TARGET MUSCLES");
+
+  const totalPlannedSets = Object.values(activeSummary.setsByMuscle).reduce(
+    (sum, n) => sum + (n || 0),
+    0
+  );
+  const primaryText = activeSummary.primary.map((m) => MUSCLE_LABELS[m]).join(', ');
+  const secondaryText = activeSummary.secondary.map((m) => MUSCLE_LABELS[m]).join(', ');
 
   const resolvedSubtitle =
     subtitle ||
@@ -63,7 +70,9 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
       ? showNextPreview && nextTrainingRoutine
         ? `Previewing ${nextTrainingRoutine.code}: ${nextTrainingRoutine.title}`
         : 'Tissue readiness heatmap — tap any region'
-      : 'Tap any muscle to inspect exercises & sets');
+      : `Primary: ${primaryText || '—'}${secondaryText ? ` • Secondary: ${secondaryText}` : ''}${
+          totalPlannedSets > 0 ? ` • ${totalPlannedSets} Sets` : ''
+        }`);
 
   const inspectedRole: 'Primary' | 'Secondary' | 'Recovery' = inspectedMuscle
     ? activeSummary.primary.includes(inspectedMuscle)
@@ -87,11 +96,13 @@ export const DailyTargetMuscleCard: React.FC<DailyTargetMuscleCardProps> = ({
 
   return (
     <>
-      <div className="arc-panel rounded-2xl p-4 space-y-3">
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold text-white leading-tight">{resolvedTitle}</h3>
-            <p className="text-xs text-titanium mt-0.5">{resolvedSubtitle}</p>
+            <h3 className="text-[10px] font-medium tracking-[0.18em] uppercase text-[#838D96]">
+              {resolvedTitle}
+            </h3>
+            <p className="text-xs text-[#838D96] mt-1 leading-relaxed">{resolvedSubtitle}</p>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

@@ -121,13 +121,13 @@ export const Strength1RMChart: React.FC<Props> = ({ exercises, workouts, sets, p
         <div className="h-[210px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-              <CartesianGrid stroke="#1B5545" strokeOpacity={0.28} strokeDasharray="3 3" />
-              <XAxis dataKey="label" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#111B1C',
-                  border: '1px solid rgba(255,255,255,0.08)',
+                  backgroundColor: '#0B0D0F',
+                  border: '1px solid #1E2328',
                   borderRadius: 12,
                   fontSize: 11,
                   fontFamily: 'Inter',
@@ -137,8 +137,8 @@ export const Strength1RMChart: React.FC<Props> = ({ exercises, workouts, sets, p
                 type="monotone"
                 dataKey="epley"
                 name="Epley 1RM (kg)"
-                stroke="#8CE6AE"
-                strokeWidth={2.4}
+                stroke="#9CC8BA"
+                strokeWidth={2.2}
                 dot={(props) => {
                   const { cx, cy, payload } = props;
                   if (cx == null || cy == null) return <g key="empty" />;
@@ -147,9 +147,9 @@ export const Strength1RMChart: React.FC<Props> = ({ exercises, workouts, sets, p
                       key={`${cx}-${cy}`}
                       cx={cx}
                       cy={cy}
-                      r={payload?.isPR ? 5.5 : 3.5}
-                      fill={payload?.isPR ? '#F3F6F5' : '#8CE6AE'}
-                      stroke="#111B1C"
+                      r={payload?.isPR ? 5 : 3}
+                      fill={payload?.isPR ? '#FFFFFF' : '#9CC8BA'}
+                      stroke="#0B0D0F"
                       strokeWidth={1.5}
                     />
                   );
@@ -159,8 +159,8 @@ export const Strength1RMChart: React.FC<Props> = ({ exercises, workouts, sets, p
                 type="monotone"
                 dataKey="brzycki"
                 name="Brzycki 1RM (kg)"
-                stroke="#5F877B"
-                strokeWidth={1.8}
+                stroke="#4E5B61"
+                strokeWidth={1.6}
                 strokeDasharray="4 3"
                 dot={false}
               />

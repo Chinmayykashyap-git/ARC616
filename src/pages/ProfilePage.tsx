@@ -2,10 +2,16 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
-  Cloud,
+  Check,
+  CheckCircle2,
+  CloudDownload,
+  Copy,
+  Database,
   Download,
   ExternalLink,
+  PlugZap,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Scale,
@@ -28,6 +34,11 @@ import {
   getBodyProfile,
   toDisplayWeight,
 } from '../services/calculations';
+import {
+  formatRelativeSyncTime,
+  getSupabaseConfig,
+  saveSupabaseConfig,
+} from '../services/supabaseClient';
 import { deriveInitials } from '../data/seedProfile';
 import { generateUUID } from '../db/database';
 import { ActivityLevel } from '../types';
@@ -42,11 +53,16 @@ export const ProfilePage: React.FC = () => {
     logBodyMetric,
     addProgressPhoto,
     removeProgressPhoto,
-    setSyncDrawerOpen,
     loadDemoTelemetry,
     resetApp,
     isStandalonePWA,
     setShowInstallPrompt,
+    syncStatus,
+    lastSyncedAt,
+    syncQueue,
+    triggerSync,
+    handleTestSupabase,
+    handleRestoreFromCloud,
     handleExportJSON,
     handleImportJSON,
     showToast,
@@ -94,6 +110,59 @@ export const ProfilePage: React.FC = () => {
   const [confirmReset, setConfirmReset] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
+
+  // Inline Supabase Cloud Sync state
+  const initialSupa = useMemo(() => getSupabaseConfig(), []);
+  const [sbUrl, setSbUrl] = useState(initialSupa.supabaseUrl);
+  const [sbKey, setSbKey] = useState(initialSupa.supabaseAnonKey);
+  const [sbProfileId, setSbProfileId] = useState(initialSupa.syncProfileId);
+  const [sbBusy, setSbBusy] = useState(false);
+  const [sbCopied, setSbCopied] = useState(false);
+  const [sbFeedback, setSbFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const persistSupa = () =>
+    saveSupabaseConfig({
+      supabaseUrl: sbUrl,
+      supabaseAnonKey: sbKey,
+      syncProfileId: sbProfileId,
+    });
+
+  const copySyncId = async () => {
+    try {
+      await navigator.clipboard.writeText(sbProfileId);
+      setSbCopied(true);
+      showToast('Sync Profile ID copied');
+      setTimeout(() => setSbCopied(false), 1800);
+    } catch {
+      showToast('Select and copy manually');
+    }
+  };
+
+  const runTestConn = async () => {
+    setSbBusy(true);
+    setSbFeedback(null);
+    const saved = persistSupa();
+    const res = await handleTestSupabase(saved);
+    setSbFeedback({ ok: res.ok, text: res.message });
+    setSbBusy(false);
+  };
+
+  const runSyncNow = async () => {
+    setSbBusy(true);
+    setSbFeedback(null);
+    persistSupa();
+    await triggerSync();
+    setSbBusy(false);
+  };
+
+  const runRestoreCloud = async () => {
+    setSbBusy(true);
+    setSbFeedback(null);
+    persistSupa();
+    const res = await handleRestoreFromCloud();
+    setSbFeedback({ ok: res.ok, text: res.message });
+    setSbBusy(false);
+  };
 
   const onBackupImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -252,30 +321,174 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Live BMR & Body Profile Summary Strip */}
-      <div className="arc-panel rounded-2xl p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
+      {/* Biometric Profile Card (#14181B) */}
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-xs text-titanium">Inbuilt Energy Profile</div>
-            <div className="text-base font-semibold text-white">{bodyProfile.label}</div>
+            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">BIOMETRIC PROFILE</div>
+            <div className="text-base font-semibold text-white mt-0.5">
+              Body Profile: <span className="text-[#9CC8BA]">{bodyProfile.label}</span>
+            </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs font-medium text-arc-cyan tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-full bg-[#1E2328] text-xs font-medium text-[#9CC8BA] tabular-nums shrink-0">
             BMI {bodyProfile.bmi || '—'}
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-2 pt-1 tabular-nums">
-          <div className="rounded-xl bg-obsidian-elevated px-3 py-2">
-            <div className="text-[11px] text-titanium">BMR</div>
-            <div className="text-sm font-semibold text-white">{liveBMR > 0 ? liveBMR.toLocaleString() : '—'}</div>
+
+        <div className="grid grid-cols-4 gap-2 tabular-nums">
+          <div className="rounded-xl bg-[#1E2328] px-2.5 py-2">
+            <div className="text-[10px] text-[#838D96]">Height</div>
+            <div className="text-xs font-semibold text-white mt-0.5">{heightCm ? `${heightCm} cm` : '—'}</div>
           </div>
-          <div className="rounded-xl bg-obsidian-elevated px-3 py-2">
-            <div className="text-[11px] text-titanium">TDEE</div>
-            <div className="text-sm font-semibold text-arc-cyan">{liveTDEE > 0 ? liveTDEE.toLocaleString() : '—'}</div>
+          <div className="rounded-xl bg-[#1E2328] px-2.5 py-2">
+            <div className="text-[10px] text-[#838D96]">Age</div>
+            <div className="text-xs font-semibold text-white mt-0.5">{age || '—'}</div>
           </div>
-          <div className="rounded-xl bg-obsidian-elevated px-3 py-2">
-            <div className="text-[11px] text-titanium">Target</div>
-            <div className="text-sm font-semibold text-white">{adjustedCal} kcal</div>
+          <div className="rounded-xl bg-[#1E2328] px-2.5 py-2">
+            <div className="text-[10px] text-[#838D96]">Sex</div>
+            <div className="text-xs font-semibold text-white mt-0.5">{sex}</div>
           </div>
+          <div className="rounded-xl bg-[#1E2328] px-2.5 py-2">
+            <div className="text-[10px] text-[#838D96]">Activity</div>
+            <div className="text-xs font-semibold text-white mt-0.5 truncate">
+              {ACTIVITY_OPTIONS.find((a) => a.id === activityLevel)?.shortLabel || 'Moderate'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between pt-2 border-t border-[#1E2328] text-xs text-[#838D96] tabular-nums">
+          <span>BMR {liveBMR > 0 ? `${liveBMR.toLocaleString()} kcal` : '—'}</span>
+          <span>TDEE {liveTDEE > 0 ? `${liveTDEE.toLocaleString()} kcal` : '—'}</span>
+          <span className="text-[#9CC8BA]">Target {adjustedCal} kcal</span>
+        </div>
+      </div>
+
+      {/* Inline Supabase Cloud Sync Section (#14181B) */}
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96] flex items-center gap-1.5">
+              <Database className="w-3.5 h-3.5 text-[#9CC8BA]" /> SUPABASE CLOUD SYNC
+            </div>
+            <div className="text-xs text-[#838D96] mt-1 tabular-nums">
+              Status:{' '}
+              <span className={syncStatus === 'SYNC ERROR' ? 'text-[#D95F5F]' : 'text-[#9CC8BA]'}>
+                {syncStatus === 'SYNCED'
+                  ? `Synced (${formatRelativeSyncTime(lastSyncedAt)})`
+                  : `${syncStatus}${lastSyncedAt ? ` · ${formatRelativeSyncTime(lastSyncedAt)}` : ''}`}
+              </span>
+            </div>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[11px] text-[#838D96] tabular-nums">
+            {syncQueue.length} queued
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          <label className="block space-y-1">
+            <span className="text-[11px] text-[#838D96]">Supabase Project URL</span>
+            <input
+              type="url"
+              value={sbUrl}
+              onChange={(e) => setSbUrl(e.target.value)}
+              placeholder="https://your-project.supabase.co"
+              className="w-full min-h-[42px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white focus:outline-none focus:border-[#9CC8BA]"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-[11px] text-[#838D96]">Publishable / Anon Key</span>
+            <input
+              type="password"
+              value={sbKey}
+              onChange={(e) => setSbKey(e.target.value)}
+              placeholder="sb_publishable_..."
+              className="w-full min-h-[42px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white focus:outline-none focus:border-[#9CC8BA]"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-[11px] text-[#838D96]">Sync Profile ID</span>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={sbProfileId}
+                onChange={(e) => setSbProfileId(e.target.value)}
+                className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white tabular-nums focus:outline-none focus:border-[#9CC8BA]"
+              />
+              <button
+                type="button"
+                onClick={copySyncId}
+                className="min-h-[42px] px-3 rounded-xl bg-[#1E2328] text-xs font-medium text-[#9CC8BA] flex items-center gap-1 shrink-0 active:scale-[0.98]"
+              >
+                {sbCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {sbCopied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-0.5">
+          <button
+            type="button"
+            disabled={sbBusy}
+            onClick={runTestConn}
+            className="min-h-[42px] rounded-xl bg-[#1E2328] text-white text-xs font-medium flex items-center justify-center gap-1 active:scale-[0.98] disabled:opacity-50"
+          >
+            <PlugZap className="w-3.5 h-3.5 text-[#9CC8BA]" /> Test
+          </button>
+          <button
+            type="button"
+            disabled={sbBusy || syncStatus === 'SYNCING'}
+            onClick={runSyncNow}
+            className="min-h-[42px] rounded-xl bg-[#1E2328] border border-[#9CC8BA]/30 text-[#9CC8BA] text-xs font-semibold flex items-center justify-center gap-1 active:scale-[0.98] disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'SYNCING' ? 'animate-spin' : ''}`} /> Sync Now
+          </button>
+          <button
+            type="button"
+            disabled={sbBusy}
+            onClick={runRestoreCloud}
+            className="min-h-[42px] rounded-xl bg-[#1E2328] text-white text-xs font-medium flex items-center justify-center gap-1 active:scale-[0.98] disabled:opacity-50"
+          >
+            <CloudDownload className="w-3.5 h-3.5 text-[#9CC8BA]" /> Restore
+          </button>
+        </div>
+
+        {sbFeedback && (
+          <div
+            className={`rounded-xl p-2.5 text-xs flex items-center gap-2 border ${
+              sbFeedback.ok
+                ? 'bg-[#0B0D0F] border-[#9CC8BA]/35 text-[#9CC8BA]'
+                : 'bg-[#1B1415] border-[#D95F5F]/40 text-[#D95F5F]'
+            }`}
+          >
+            {sbFeedback.ok ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{sbFeedback.text}</span>
+          </div>
+        )}
+
+        {/* Fallback: Backup & JSON Export / Import */}
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#1E2328]">
+          <button
+            type="button"
+            onClick={handleExportJSON}
+            className="min-h-[42px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
+          >
+            <Download className="w-3.5 h-3.5 text-[#9CC8BA]" /> Backup & Export JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => backupFileRef.current?.click()}
+            className="min-h-[42px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#9CC8BA]" /> Import JSON
+          </button>
+          <input ref={backupFileRef} type="file" accept="application/json" className="hidden" onChange={onBackupImport} />
         </div>
       </div>
 
@@ -704,50 +917,19 @@ export const ProfilePage: React.FC = () => {
         )}
       </form>
 
-      {/* Supabase Cloud Sync & Pure JSON Backup Fallback */}
-      <div className="arc-panel rounded-2xl p-4 space-y-3">
-        <div className="text-base font-semibold text-white flex items-center gap-2">
-          <Cloud className="w-4 h-4 text-arc-cyan" /> Supabase Cloud Sync & Backup
+      {/* Optional Sample Telemetry Seeder */}
+      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-white">Preview Analytics</div>
+          <div className="text-xs text-[#838D96]">Optionally populate 2 sample microcycles</div>
         </div>
-        <ol className="text-xs text-titanium space-y-1 list-decimal list-inside leading-relaxed">
-          <li>Create a free project on Supabase and run <code>supabase/schema.sql</code> in SQL Editor.</li>
-          <li>Open Sync Vault below and paste your Project URL + Publishable/Anon Key.</li>
-          <li>Use the same Sync Profile ID on another device to sync or restore seamlessly.</li>
-        </ol>
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => setSyncDrawerOpen(true)}
-            className="min-h-[46px] rounded-xl bg-arc-cyan text-ink-dark font-semibold text-xs"
-          >
-            Open Sync Vault
-          </button>
-          <button
-            type="button"
-            onClick={loadDemoTelemetry}
-            className="min-h-[46px] rounded-xl bg-obsidian-elevated border border-white/[0.08] text-white font-medium text-xs flex items-center justify-center gap-1.5"
-          >
-            <Sparkles className="w-4 h-4 text-arc-cyan" /> Seed 2 Cycles
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06]">
-          <button
-            type="button"
-            onClick={handleExportJSON}
-            className="min-h-[44px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex items-center justify-center gap-1.5"
-          >
-            <Download className="w-4 h-4 text-arc-cyan" /> Export JSON
-          </button>
-          <button
-            type="button"
-            onClick={() => backupFileRef.current?.click()}
-            className="min-h-[44px] rounded-xl bg-obsidian-elevated text-xs font-medium text-white flex items-center justify-center gap-1.5"
-          >
-            <Upload className="w-4 h-4 text-arc-cyan" /> Import JSON
-          </button>
-          <input ref={backupFileRef} type="file" accept="application/json" className="hidden" onChange={onBackupImport} />
-        </div>
+        <button
+          type="button"
+          onClick={loadDemoTelemetry}
+          className="min-h-[40px] px-3.5 rounded-xl bg-[#1E2328] text-xs font-medium text-[#9CC8BA] flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
+        >
+          <Sparkles className="w-3.5 h-3.5" /> Seed 2 Cycles
+        </button>
       </div>
 
       {/* Install App Re-Trigger */}

@@ -21,12 +21,12 @@ const HEADLINE_POOL = [
 ];
 
 const SPARKLE_POSITIONS = [
-  { left: '12%', delay: '0s', size: 6, color: '#B8F5CE' },
-  { left: '26%', delay: '0.6s', size: 5, color: '#8CE6AE' },
-  { left: '44%', delay: '1.1s', size: 7, color: '#86E4AC' },
-  { left: '62%', delay: '0.3s', size: 5, color: '#B8F5CE' },
-  { left: '78%', delay: '0.9s', size: 6, color: '#8CE6AE' },
-  { left: '89%', delay: '1.5s', size: 4, color: '#F3F6F5' },
+  { left: '12%', delay: '0s', size: 5, color: '#9CC8BA' },
+  { left: '26%', delay: '0.6s', size: 4, color: '#6E958A' },
+  { left: '44%', delay: '1.1s', size: 5, color: '#9CC8BA' },
+  { left: '62%', delay: '0.3s', size: 4, color: '#FFFFFF' },
+  { left: '78%', delay: '0.9s', size: 5, color: '#9CC8BA' },
+  { left: '89%', delay: '1.5s', size: 4, color: '#838D96' },
 ];
 
 export const SessionCompleteOverlay: React.FC = () => {

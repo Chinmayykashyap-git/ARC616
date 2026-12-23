@@ -56,14 +56,14 @@ export const MacroStepChart: React.FC<Props> = ({ profile, bodyMetrics, recovery
         <div className="h-[220px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barGap={4}>
-              <CartesianGrid stroke="rgba(167,243,208,0.12)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
-              <YAxis yAxisId="p" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
-              <YAxis yAxisId="s" orientation="right" tick={{ fill: '#8CE6AE', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <YAxis yAxisId="p" tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <YAxis yAxisId="s" orientation="right" tick={{ fill: '#9CC8BA', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#111B1C',
-                  border: '1px solid rgba(255,255,255,0.08)',
+                  backgroundColor: '#0B0D0F',
+                  border: '1px solid #1E2328',
                   borderRadius: 12,
                   fontSize: 11,
                   fontFamily: 'Inter',
@@ -72,8 +72,8 @@ export const MacroStepChart: React.FC<Props> = ({ profile, bodyMetrics, recovery
               {profile.proteinTargetMin > 0 && (
                 <ReferenceLine yAxisId="p" y={profile.proteinTargetMin} stroke="#5F877B" strokeDasharray="4 4" />
               )}
-              <Bar yAxisId="p" dataKey="protein" name="Protein (g)" fill="#4A7268" radius={[8, 8, 2, 2]} maxBarSize={18} />
-              <Bar yAxisId="s" dataKey="stepsK" name="Steps (k)" fill="#8CE6AE" radius={[8, 8, 2, 2]} maxBarSize={18} />
+              <Bar yAxisId="p" dataKey="protein" name="Protein (g)" fill="#3A464C" radius={[6, 6, 0, 0]} maxBarSize={18} />
+              <Bar yAxisId="s" dataKey="stepsK" name="Steps (k)" fill="#9CC8BA" radius={[6, 6, 0, 0]} maxBarSize={18} />
             </BarChart>
           </ResponsiveContainer>
         </div>

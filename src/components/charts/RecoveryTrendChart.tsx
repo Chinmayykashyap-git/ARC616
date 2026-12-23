@@ -40,29 +40,29 @@ export const RecoveryTrendChart: React.FC<Props> = ({ recoveryLog }) => {
             <AreaChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
               <defs>
                 <linearGradient id="readinessGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#8CE6AE" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#8CE6AE" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#9CC8BA" stopOpacity={0.28} />
+                  <stop offset="95%" stopColor="#9CC8BA" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="sorenessGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#E55A54" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#E55A54" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#D95F5F" stopOpacity={0.24} />
+                  <stop offset="95%" stopColor="#D95F5F" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
-              <YAxis domain={[0, 100]} tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+              <YAxis domain={[0, 100]} tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#111B1C',
-                  border: '1px solid rgba(255,255,255,0.08)',
+                  backgroundColor: '#0B0D0F',
+                  border: '1px solid #1E2328',
                   borderRadius: 12,
                   fontSize: 11,
                   fontFamily: 'Inter',
                 }}
               />
-              <Area type="monotone" dataKey="readiness" name="Readiness (%)" stroke="#8CE6AE" fill="url(#readinessGrad)" strokeWidth={2.2} />
-              <Area type="monotone" dataKey="sleepScaled" name="Sleep (hrs ×10)" stroke="#5F877B" fill="none" strokeWidth={1.8} />
-              <Area type="monotone" dataKey="sorenessScaled" name="Soreness (×10)" stroke="#E55A54" fill="url(#sorenessGrad)" strokeWidth={1.8} />
+              <Area type="monotone" dataKey="readiness" name="Readiness (%)" stroke="#9CC8BA" fill="url(#readinessGrad)" strokeWidth={2.2} />
+              <Area type="monotone" dataKey="sleepScaled" name="Sleep (hrs ×10)" stroke="#536867" fill="none" strokeWidth={1.8} />
+              <Area type="monotone" dataKey="sorenessScaled" name="Soreness (×10)" stroke="#D95F5F" fill="url(#sorenessGrad)" strokeWidth={1.8} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

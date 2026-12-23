@@ -66,20 +66,20 @@ export const MuscleRadarChart: React.FC<Props> = ({ routines, workouts, sets, ex
       <div className="h-[245px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={data} outerRadius="72%">
-            <PolarGrid stroke="#1B5545" strokeOpacity={0.55} />
-            <PolarAngleAxis dataKey="group" tick={{ fill: '#E2E8EC', fontSize: 11, fontFamily: 'Inter' }} />
-            <PolarRadiusAxis tick={{ fill: '#AAB2B7', fontSize: 9 }} />
+            <PolarGrid stroke="#1E2328" strokeOpacity={0.9} />
+            <PolarAngleAxis dataKey="group" tick={{ fill: '#FFFFFF', fontSize: 11, fontFamily: 'Inter' }} />
+            <PolarRadiusAxis tick={{ fill: '#838D96', fontSize: 9 }} />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#111B1C',
-                border: '1px solid rgba(255,255,255,0.08)',
+                backgroundColor: '#0B0D0F',
+                border: '1px solid #1E2328',
                 borderRadius: 12,
                 fontSize: 11,
                 fontFamily: 'Inter',
               }}
             />
-            <Radar name="ARC 616 Plan" dataKey="planned" stroke="#5F877B" fill="#5F877B" fillOpacity={0.22} />
-            <Radar name="Logged Sets" dataKey="logged" stroke="#8CE6AE" fill="#8CE6AE" fillOpacity={0.32} />
+            <Radar name="ARC 616 Plan" dataKey="planned" stroke="#4A555E" fill="#4A555E" fillOpacity={0.22} />
+            <Radar name="Logged Sets" dataKey="logged" stroke="#9CC8BA" fill="#9CC8BA" fillOpacity={0.28} />
           </RadarChart>
         </ResponsiveContainer>
       </div>

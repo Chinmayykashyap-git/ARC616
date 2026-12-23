@@ -54,22 +54,12 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
         role="img"
         aria-label="ARC 616 8-Day Microcycle Radial Ring"
       >
-        <defs>
-          <filter id="arcEmeraldGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
         <circle
           cx={cx}
           cy={cy}
           r={radius + strokeWidth / 2 + 8}
           fill="none"
-          stroke="rgba(167,243,208,0.16)"
+          stroke="#1E2328"
           strokeWidth="1"
           strokeDasharray="4 6"
         />
@@ -78,8 +68,8 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           cx={cx}
           cy={cy}
           r={radius - strokeWidth / 2 - 8}
-          fill="rgba(6,24,22,0.85)"
-          stroke="rgba(167,243,208,0.16)"
+          fill="#0B0D0F"
+          stroke="#1E2328"
           strokeWidth="1.5"
         />
 
@@ -95,12 +85,12 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
 
           const arcColor =
             day.category === 'arm_priority'
-              ? '#B8F5CE'
+              ? '#B8D9CE'
               : day.category === 'active_recovery' || day.category === 'complete_recovery'
-              ? '#314746'
+              ? '#242B31'
               : day.category === 'posterior'
-              ? '#6CB893'
-              : '#8CE6AE';
+              ? '#64857C'
+              : '#9CC8BA';
 
           return (
             <g
@@ -121,10 +111,10 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
                 <path
                   d={describeArc(cx, cy, radius, startA, endA)}
                   fill="none"
-                  stroke="#B8F5CE"
+                  stroke="#9CC8BA"
                   strokeWidth={strokeWidth + 4}
                   strokeLinecap="butt"
-                  opacity={0.28}
+                  opacity={0.22}
                 />
               )}
 
@@ -152,11 +142,11 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
 
               {isCompleted && (
                 <g transform={`translate(${tickPos.x}, ${tickPos.y})`}>
-                  <circle r="7" fill="#0B2B26" stroke="#A7F3D0" strokeWidth="1.5" />
+                  <circle r="7" fill="#14181B" stroke="#9CC8BA" strokeWidth="1.5" />
                   <path
                     d="M -3 0 L -1 2.2 L 3.2 -2.2"
                     fill="none"
-                    stroke="#A7F3D0"
+                    stroke="#9CC8BA"
                     strokeWidth="1.7"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -171,7 +161,7 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy - (compact ? 18 : 24)}
           textAnchor="middle"
-          fill="#8CE6AE"
+          fill="#9CC8BA"
           fontFamily="Inter, sans-serif"
           fontSize={compact ? 9 : 11}
           fontWeight="600"
@@ -183,7 +173,7 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy + (compact ? 2 : 3)}
           textAnchor="middle"
-          fill="#F3F6F5"
+          fill="#FFFFFF"
           fontFamily="Inter, sans-serif"
           fontSize={compact ? 19 : 24}
           fontWeight="700"
@@ -194,7 +184,7 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy + (compact ? 20 : 24)}
           textAnchor="middle"
-          fill="#8A9B9A"
+          fill="#838D96"
           fontFamily="Inter, sans-serif"
           fontSize={compact ? 9.5 : 11}
           fontWeight="500"
@@ -205,7 +195,7 @@ export const MicrocycleRing: React.FC<MicrocycleRingProps> = ({
           x={cx}
           y={cy + (compact ? 35 : 42)}
           textAnchor="middle"
-          fill="#8A9B9A"
+          fill="#838D96"
           fontFamily="Inter, sans-serif"
           fontSize={compact ? 8.5 : 9.5}
         >

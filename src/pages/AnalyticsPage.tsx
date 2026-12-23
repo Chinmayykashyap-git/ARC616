@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bar,
-  BarChart,
+  ComposedChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import { useApp } from '../context/AppContext';
-import { WeightTrajectoryChart } from '../components/charts/WeightTrajectoryChart';
 import { Strength1RMChart } from '../components/charts/Strength1RMChart';
 import { CycleVolumeChart } from '../components/charts/CycleVolumeChart';
 import { MuscleRadarChart } from '../components/charts/MuscleRadarChart';
@@ -20,10 +20,16 @@ import { ArmBalanceComparison } from '../components/comparisons/ArmBalanceCompar
 import { DietComparisonView } from '../components/comparisons/DietComparisonView';
 import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
 import { ProofLedger } from '../components/home/ProofLedger';
-import { toDisplayWeight } from '../services/calculations';
+import {
+  calculateBMR,
+  calculateTDEE,
+  computeCycleStats,
+  getAutoAdjustedCalorieTarget,
+  toDisplayWeight,
+} from '../services/calculations';
 
-type TimeWindow = 'week' | 'month' | 'cycle';
-type AnalyticsFilter = 'all' | 'cut' | 'strength' | 'cycles' | 'arms' | 'recovery';
+type TimeWindow = '7d' | '30d' | 'cycle' | '12w';
+type AnalyticsFilter = 'all' | 'biometrics' | 'strength' | 'cycles' | 'recovery';
 
 export const AnalyticsPage: React.FC = () => {
   const {
@@ -40,21 +46,19 @@ export const AnalyticsPage: React.FC = () => {
     loadDemoTelemetry,
   } = useApp();
 
-  const [timeWindow, setTimeWindow] = useState<TimeWindow>('week');
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>('7d');
   const [filter, setFilter] = useState<AnalyticsFilter>('all');
   const unit = profile.defaultUnit || 'kg';
 
   const nowMs = Date.now();
-  const windowDays = timeWindow === 'week' ? 7 : timeWindow === 'month' ? 30 : 8;
+  const windowDays =
+    timeWindow === '7d' ? 7 : timeWindow === '30d' ? 30 : timeWindow === 'cycle' ? 8 : 84;
 
   const filteredMetrics = useMemo(() => {
-    if (timeWindow === 'cycle') {
-      return bodyMetrics.slice(-16);
-    }
     const cutoff = nowMs - windowDays * 86400000;
     const within = bodyMetrics.filter((m) => new Date(m.date).getTime() >= cutoff);
     return within.length > 0 ? within : bodyMetrics.slice(-windowDays);
-  }, [bodyMetrics, nowMs, timeWindow, windowDays]);
+  }, [bodyMetrics, nowMs, windowDays]);
 
   const filteredRecovery = useMemo(() => {
     const cutoff = nowMs - windowDays * 86400000;
@@ -62,49 +66,96 @@ export const AnalyticsPage: React.FC = () => {
     return within.length > 0 ? within : recoveryLog.slice(-windowDays);
   }, [nowMs, recoveryLog, windowDays]);
 
-  const overviewBars = useMemo(() => {
-    if (timeWindow === 'cycle') {
-      const cycleWorkouts = workouts.filter((w) => w.cycleNumber === profile.currentCycleNumber);
-      const latestCycle =
-        cycleWorkouts.length > 0
-          ? profile.currentCycleNumber
-          : Math.max(1, ...workouts.map((w) => w.cycleNumber));
-      return routines.map((r) => {
-        const w = workouts.find((x) => x.cycleNumber === latestCycle && x.dayNumber === r.dayNumber);
-        return {
-          label: r.code,
-          volume: w ? Math.round(toDisplayWeight(w.totalVolumeKg, unit)) : 0,
-          sets: w ? w.totalHardSets : 0,
-        };
-      });
+  // BMR & Metabolism telemetry
+  const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
+  const userAge = profile.age && profile.age > 0 ? profile.age : 25;
+  const userSex = profile.sex === 'Female' ? 'Female' : 'Male';
+  const userActivity = profile.activityLevel || 'moderate';
+  const bmr = useMemo(
+    () => calculateBMR(activeWeightKg, profile.heightCm, userAge, userSex),
+    [activeWeightKg, profile.heightCm, userAge, userSex]
+  );
+  const tdee = useMemo(() => calculateTDEE(bmr, userActivity), [bmr, userActivity]);
+  const restingPct = tdee > 0 ? Math.min(100, Math.round((bmr / tdee) * 100)) : 75;
+  const activityPct = Math.max(0, 100 - restingPct);
+  const calorieCeiling = getAutoAdjustedCalorieTarget(profile, activeWeightKg);
+
+  // Combined Weight + Daily Deficit Bar Chart Data
+  const weightDeficitData = useMemo(() => {
+    const sorted = [...filteredMetrics]
+      .filter((m) => !m.deleted)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    return sorted.map((m) => {
+      const cal = m.caloriesConsumed && m.caloriesConsumed > 0 ? m.caloriesConsumed : calorieCeiling;
+      const deficitMagnitude = tdee > 0 && cal > 0 ? Math.max(0, tdee - cal) : 0;
+      const signedDeficit = tdee > 0 && cal > 0 ? cal - tdee : 0;
+      return {
+        label: m.date.slice(5),
+        weight: m.weightKg > 0 ? toDisplayWeight(m.weightKg, unit) : undefined,
+        deficitBar: deficitMagnitude,
+        signedDeficit,
+      };
+    });
+  }, [calorieCeiling, filteredMetrics, tdee, unit]);
+
+  const avgSignedDeficit = useMemo(() => {
+    if (weightDeficitData.length > 0) {
+      const valid = weightDeficitData.filter((d) => d.signedDeficit !== 0);
+      if (valid.length > 0) {
+        return Math.round(valid.reduce((s, x) => s + x.signedDeficit, 0) / valid.length);
+      }
+    }
+    return tdee > 0 && calorieCeiling > 0 ? calorieCeiling - tdee : 0;
+  }, [calorieCeiling, tdee, weightDeficitData]);
+
+  const firstW = weightDeficitData.find((d) => d.weight !== undefined)?.weight;
+  const lastW = [...weightDeficitData].reverse().find((d) => d.weight !== undefined)?.weight;
+
+  // Muscle Volume Balance (Logged Latest Cycle vs Planned Cycle Target)
+  const volumeBalanceRows = useMemo(() => {
+    const exMap = new Map(exercises.map((e) => [e.id, e]));
+    const planned: Record<string, number> = {
+      Chest: 0,
+      Back: 0,
+      Quads: 0,
+      Hamstrings: 0,
+      Delts: 0,
+      Arms: 0,
+      Core: 0,
+    };
+
+    for (const r of routines) {
+      for (const cfg of r.exercises) {
+        const ex = exMap.get(cfg.exerciseId);
+        if (!ex) continue;
+        const p = ex.primaryMuscles;
+        if (p.includes('chest')) planned.Chest += cfg.targetSets;
+        if (p.includes('back')) planned.Back += cfg.targetSets;
+        if (p.includes('quads')) planned.Quads += cfg.targetSets;
+        if (p.includes('hamstrings') || p.includes('glutes')) planned.Hamstrings += cfg.targetSets;
+        if (p.includes('front_delts') || p.includes('lateral_delts') || p.includes('rear_delts')) planned.Delts += cfg.targetSets;
+        if (p.includes('biceps') || p.includes('triceps') || p.includes('brachialis') || p.includes('forearms')) planned.Arms += cfg.targetSets;
+        if (p.includes('abs') || p.includes('obliques')) planned.Core += cfg.targetSets;
+      }
     }
 
-    const days = timeWindow === 'week' ? 7 : 14;
-    const bars: { label: string; volume: number; sets: number }[] = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(nowMs - i * 86400000);
-      const iso = d.toISOString().slice(0, 10);
-      const dayWorkouts = workouts.filter((w) => (w.completedAt || w.startedAt).slice(0, 10) === iso);
-      const vol = dayWorkouts.reduce((acc, w) => acc + w.totalVolumeKg, 0);
-      const sCount = dayWorkouts.reduce((acc, w) => acc + w.totalHardSets, 0);
-      bars.push({
-        label: timeWindow === 'week' ? d.toLocaleDateString(undefined, { weekday: 'short' }) : iso.slice(5),
-        volume: Math.round(toDisplayWeight(vol, unit)),
-        sets: sCount,
-      });
-    }
-    return bars;
-  }, [nowMs, profile.currentCycleNumber, routines, timeWindow, unit, workouts]);
+    const latestCycle = Math.max(1, ...workouts.filter((w) => !w.deleted).map((w) => w.cycleNumber));
+    const loggedStats = computeCycleStats(latestCycle, workouts, sets, exercises);
 
-  const totalOverviewVol = overviewBars.reduce((acc, b) => acc + b.volume, 0);
-  const totalOverviewSets = overviewBars.reduce((acc, b) => acc + b.sets, 0);
+    return Object.keys(planned).map((group) => {
+      const target = Math.max(1, planned[group]);
+      const done = loggedStats.muscleSets[group] || 0;
+      const pct = Math.min(100, Math.round((done / target) * 100));
+      return { group, done, target, pct };
+    });
+  }, [exercises, routines, sets, workouts]);
 
   const chips: { id: AnalyticsFilter; label: string }[] = [
     { id: 'all', label: 'All' },
-    { id: 'cut', label: 'Weight & Fuel' },
+    { id: 'biometrics', label: 'Biometrics' },
     { id: 'strength', label: 'Strength 1RM' },
     { id: 'cycles', label: 'Cycles' },
-    { id: 'arms', label: 'Arms & Radar' },
     { id: 'recovery', label: 'Recovery' },
   ];
 
@@ -116,28 +167,32 @@ export const AnalyticsPage: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-white">Analytics</h1>
+        <div>
+          <div className="text-[10px] tracking-[0.2em] uppercase text-[#838D96]">BIOMETRICS & TELEMETRY</div>
+          <h1 className="text-xl font-semibold text-white mt-0.5">Analytics</h1>
+        </div>
         {workouts.length === 0 && (
           <button
             onClick={loadDemoTelemetry}
-            className="min-h-[36px] px-3 rounded-full bg-obsidian-elevated text-xs font-medium text-arc-cyan shrink-0 active:scale-95"
+            className="min-h-[34px] px-3 rounded-full bg-[#1E2328] text-xs font-medium text-[#9CC8BA] shrink-0 active:scale-[0.98]"
           >
             Seed Demo
           </button>
         )}
       </div>
 
-      {/* Clean Matte Segmented Pill Switcher (#203032) */}
+      {/* Clean #1E2328 Segmented Pill Switcher: 7D • 30D • Cycle • 12W */}
       <div
         role="tablist"
         aria-label="Analytics Timeframe"
-        className="grid grid-cols-3 p-1 rounded-full bg-obsidian-elevated"
+        className="grid grid-cols-4 p-1 rounded-full bg-[#1E2328]"
       >
         {(
           [
-            { id: 'week', label: 'Week' },
-            { id: 'month', label: 'Month' },
+            { id: '7d', label: '7D' },
+            { id: '30d', label: '30D' },
             { id: 'cycle', label: 'Cycle' },
+            { id: '12w', label: '12W' },
           ] as const
         ).map((tab) => (
           <button
@@ -145,10 +200,10 @@ export const AnalyticsPage: React.FC = () => {
             role="tab"
             aria-selected={timeWindow === tab.id}
             onClick={() => setTimeWindow(tab.id)}
-            className={`min-h-[38px] rounded-full text-xs font-semibold transition ${
+            className={`min-h-[36px] rounded-full text-xs font-medium transition ${
               timeWindow === tab.id
-                ? 'bg-arc-cyan text-ink-dark'
-                : 'text-titanium hover:text-white'
+                ? 'bg-[#14181B] text-[#9CC8BA] font-semibold border border-white/[0.06]'
+                : 'text-[#838D96] hover:text-white'
             }`}
           >
             {tab.label}
@@ -156,62 +211,16 @@ export const AnalyticsPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Rounded Vertical Bar Chart (Solid #8CE6AE on #182526, Zero Heavy Gridlines) */}
-      <div className="arc-panel rounded-2xl p-4 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <div>
-            <div className="text-xs text-titanium">
-              {timeWindow === 'week' ? '7-Day Volume' : timeWindow === 'month' ? 'Monthly Volume' : 'ARC 616 Cycle Volume'}
-            </div>
-            <div className="text-2xl font-bold text-white tabular-nums mt-0.5">
-              {totalOverviewVol.toLocaleString()} <span className="text-sm font-medium text-arc-cyan">{unit}</span>
-            </div>
-          </div>
-          <span className="px-2.5 py-1 rounded-full bg-obsidian-elevated text-xs font-medium text-titanium-bright tabular-nums">
-            {totalOverviewSets} sets
-          </span>
-        </div>
-
-        <div className="h-[185px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={overviewBars} margin={{ top: 8, right: 4, left: -24, bottom: 0 }}>
-              <XAxis
-                dataKey="label"
-                tick={{ fill: '#8A9B9A', fontSize: 11, fontFamily: 'Inter' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                contentStyle={{
-                  backgroundColor: '#111B1C',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                  borderRadius: 12,
-                  fontSize: 12,
-                  fontFamily: 'Inter',
-                }}
-              />
-              <Bar dataKey="volume" name={`Volume (${unit})`} fill="#8CE6AE" radius={[8, 8, 4, 4]} maxBarSize={24} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
       {/* Category Filter Pills */}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {chips.map((c) => (
           <button
             key={c.id}
             onClick={() => setFilter(c.id)}
-            className={`min-h-[36px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+            className={`min-h-[34px] px-3 rounded-full text-xs font-medium whitespace-nowrap transition ${
               filter === c.id
-                ? 'bg-arc-cyan text-ink-dark font-semibold'
-                : 'bg-obsidian-elevated text-titanium hover:text-white'
+                ? 'bg-[#1E2328] text-[#9CC8BA] border border-[#9CC8BA]/30'
+                : 'bg-[#14181B] border border-[#1E2328] text-[#838D96]'
             }`}
           >
             {c.label}
@@ -219,14 +228,143 @@ export const AnalyticsPage: React.FC = () => {
         ))}
       </div>
 
-      {(filter === 'all' || filter === 'cut') && (
+      {(filter === 'all' || filter === 'biometrics') && (
         <>
-          <DayOneMirrorCard
-            profile={profile}
-            workouts={workouts}
-            bodyMetrics={bodyMetrics}
-            personalRecords={personalRecords}
-          />
+          {/* Weight & Calorie Deficit Combined Card */}
+          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+                  WEIGHT & CALORIE DEFICIT
+                </div>
+                <div className="text-lg font-semibold text-white tabular-nums mt-0.5">
+                  {firstW !== undefined && lastW !== undefined
+                    ? `${firstW} ${unit} → ${lastW} ${unit}`
+                    : activeWeightKg > 0
+                    ? `${toDisplayWeight(activeWeightKg, unit)} ${unit}`
+                    : 'No weigh-ins yet'}
+                </div>
+                <div className="text-xs text-[#9CC8BA] tabular-nums mt-0.5">
+                  Avg Deficit:{' '}
+                  {avgSignedDeficit !== 0
+                    ? `${avgSignedDeficit < 0 ? '—' : '+'}${Math.abs(avgSignedDeficit).toLocaleString()} kcal/day`
+                    : 'Set BMR & calorie target'}
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] text-[#838D96] uppercase">
+                {timeWindow}
+              </span>
+            </div>
+
+            {weightDeficitData.length === 0 ? (
+              <div className="h-[190px] rounded-xl bg-[#0B0D0F] border border-[#1E2328] flex items-center justify-center p-4 text-center">
+                <p className="text-xs text-[#838D96]">Log morning weight & calories in Daily Check-In to plot trends.</p>
+              </div>
+            ) : (
+              <div className="h-[210px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={weightDeficitData} margin={{ top: 8, right: 6, left: -20, bottom: 0 }}>
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="w"
+                      domain={['dataMin - 1.5', 'dataMax + 1.5']}
+                      tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis yAxisId="d" orientation="right" hide domain={[0, 1400]} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0B0D0F',
+                        border: '1px solid #1E2328',
+                        borderRadius: 12,
+                        fontSize: 11,
+                        fontFamily: 'Inter',
+                      }}
+                    />
+                    <Bar
+                      yAxisId="d"
+                      dataKey="deficitBar"
+                      name="Deficit (kcal)"
+                      fill="#1E2328"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={14}
+                    />
+                    <Line
+                      yAxisId="w"
+                      type="monotone"
+                      dataKey="weight"
+                      name={`Weight (${unit})`}
+                      stroke="#9CC8BA"
+                      strokeWidth={2.2}
+                      dot={{ r: 3, fill: '#9CC8BA', strokeWidth: 0 }}
+                      activeDot={{ r: 5, fill: '#FFFFFF' }}
+                      connectNulls
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {/* BMR & Metabolism Split Card */}
+          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+            <div>
+              <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">BMR & METABOLISM</div>
+              <div className="text-sm font-semibold text-white tabular-nums mt-1">
+                BMR: {bmr > 0 ? `${bmr.toLocaleString()} kcal` : '—'} • TDEE:{' '}
+                <span className="text-[#9CC8BA]">{tdee > 0 ? `${tdee.toLocaleString()} kcal` : '—'}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="h-2.5 rounded-full bg-[#1E2328] overflow-hidden flex">
+                <div className="h-full bg-[#9CC8BA]" style={{ width: `${restingPct}%` }} />
+                <div className="h-full bg-[#3A464C]" style={{ width: `${activityPct}%` }} />
+              </div>
+              <div className="flex items-center justify-between text-xs text-[#838D96] tabular-nums">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#9CC8BA]" /> Resting {restingPct}%
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#3A464C]" /> Activity {activityPct}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Muscle Volume Balance Horizontal Progress Bars */}
+          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">MUSCLE VOLUME BALANCE</div>
+              <span className="text-[11px] text-[#838D96]">Cycle Sets</span>
+            </div>
+
+            <div className="space-y-2.5">
+              {volumeBalanceRows.map((row) => (
+                <div key={row.group} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="text-white font-medium">{row.group}</span>
+                    <span className="text-[#838D96]">
+                      <strong className="text-[#9CC8BA] font-medium">{row.done}</strong>/{row.target}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#1E2328] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#9CC8BA] transition-all duration-300"
+                      style={{ width: `${row.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <ProofLedger
             workouts={workouts}
             bodyMetrics={bodyMetrics}
@@ -234,7 +372,12 @@ export const AnalyticsPage: React.FC = () => {
             unit={unit}
             expanded
           />
-          <WeightTrajectoryChart profile={profile} metrics={filteredMetrics} />
+          <DayOneMirrorCard
+            profile={profile}
+            workouts={workouts}
+            bodyMetrics={bodyMetrics}
+            personalRecords={personalRecords}
+          />
           <PhysiqueComparisonView metrics={bodyMetrics} />
           <DietComparisonView
             profile={profile}
@@ -257,11 +400,6 @@ export const AnalyticsPage: React.FC = () => {
         <>
           <CycleVolumeChart workouts={workouts} sets={sets} exercises={exercises} />
           <CycleComparisonView workouts={workouts} sets={sets} exercises={exercises} />
-        </>
-      )}
-
-      {(filter === 'all' || filter === 'arms') && (
-        <>
           <ArmBalanceComparison routines={routines} sets={sets} exercises={exercises} workouts={workouts} />
           <MuscleRadarChart routines={routines} workouts={workouts} sets={sets} exercises={exercises} />
         </>

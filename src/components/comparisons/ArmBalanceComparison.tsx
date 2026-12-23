@@ -37,27 +37,27 @@ export const ArmBalanceComparison: React.FC<Props> = ({ routines, sets, exercise
       <div className="h-[205px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 6, bottom: 0 }}>
-            <CartesianGrid stroke="#1B5545" strokeOpacity={0.28} strokeDasharray="3 3" horizontal={false} />
-            <XAxis type="number" tick={{ fill: '#8A9B9A', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
+            <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" horizontal={false} />
+            <XAxis type="number" tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }} axisLine={false} tickLine={false} />
             <YAxis
               type="category"
               dataKey="label"
               width={74}
-              tick={{ fill: '#F3F6F5', fontSize: 11, fontFamily: 'Inter' }}
+              tick={{ fill: '#FFFFFF', fontSize: 11, fontFamily: 'Inter' }}
               axisLine={false}
               tickLine={false}
             />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#111B1C',
-                border: '1px solid rgba(255,255,255,0.08)',
+                backgroundColor: '#0B0D0F',
+                border: '1px solid #1E2328',
                 borderRadius: 12,
                 fontSize: 11,
                 fontFamily: 'Inter',
               }}
             />
-            <Bar dataKey="plannedSets" name="Planned Sets / 8-Day Cycle" fill="#4A7268" radius={[0, 8, 8, 0]} barSize={12} />
-            <Bar dataKey="loggedSets" name="Logged Latest Cycle" fill="#8CE6AE" radius={[0, 8, 8, 0]} barSize={12} />
+            <Bar dataKey="plannedSets" name="Planned Sets / 8-Day Cycle" fill="#3A464C" radius={[0, 6, 6, 0]} barSize={12} />
+            <Bar dataKey="loggedSets" name="Logged Latest Cycle" fill="#9CC8BA" radius={[0, 6, 6, 0]} barSize={12} />
           </BarChart>
         </ResponsiveContainer>
       </div>

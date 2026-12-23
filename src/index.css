@@ -3,13 +3,13 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #111B1C;
-  --surface-card: #182526;
-  --surface-elevated: #203032;
-  --accent-mint: #8CE6AE;
-  --accent-crimson: #E55A54;
-  --text-primary: #F3F6F5;
-  --text-muted: #8A9B9A;
+  --bg-canvas: #0B0D0F;
+  --surface-card: #14181B;
+  --surface-elevated: #1E2328;
+  --accent-sage: #9CC8BA;
+  --accent-crimson: #D95F5F;
+  --text-primary: #FFFFFF;
+  --text-muted: #838D96;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -18,9 +18,10 @@
 
 @layer base {
   html {
-    background-color: #111B1C;
-    color: #F3F6F5;
+    background-color: #0B0D0F;
+    color: #FFFFFF;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.01em;
     min-height: 100%;
     height: auto;
     overflow-x: clip;
@@ -28,11 +29,17 @@
     -webkit-overflow-scrolling: touch;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
   }
 
   body {
-    background-color: #111B1C;
-    color: #F3F6F5;
+    background-color: #0B0D0F;
+    color: #FFFFFF;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     min-height: 100%;
     height: auto;
@@ -40,51 +47,54 @@
     overflow-y: visible;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
 
   #root {
     min-height: 100dvh;
     width: 100%;
+    background-color: #0B0D0F;
   }
 
   h1, h2, h3, .font-display {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
   }
 }
 
-/* Flat Matte Charcoal-Pine Canvas (Zero Radial Glow Blobs) */
+/* Deep Obsidian Biometric Canvas */
 .arc-grid-bg {
-  background-color: #111B1C;
+  background-color: #0B0D0F;
 }
 
-/* Solid Matte Fintech Card */
+/* Matte Dark Charcoal Card Surface */
 .arc-panel {
-  background-color: #182526;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background-color: #14181B;
+  border: 1px solid #1E2328;
 }
 
-/* Primary Mint Hero Card (Exact Reference Gradient, Zero Drop-Shadow Glow) */
+/* Biometric Hero Card (Quiet Obsidian-Charcoal, Zero Glow) */
 .arc-hero-card {
-  background: linear-gradient(135deg, #B8F5CE 0%, #86E4AC 100%);
-  color: #0C1B18;
-  border: none;
+  background-color: #14181B;
+  color: #FFFFFF;
+  border: 1px solid #1E2328;
 }
 
-/* Subtle Highlighted Matte Card (No Gold) */
+/* Subtle Sage-Highlighted Card */
 .arc-panel-gold {
-  background-color: #1A2A2B;
-  border: 1px solid rgba(140, 230, 174, 0.22);
+  background-color: #14181B;
+  border: 1px solid rgba(156, 200, 186, 0.25);
 }
 
-/* Matte Warning / Crimson Surface */
+/* Muted Crimson Alert Surface */
 .arc-panel-crimson {
-  background-color: #24191A;
-  border: 1px solid rgba(229, 90, 84, 0.35);
+  background-color: #1B1415;
+  border: 1px solid rgba(217, 95, 95, 0.35);
 }
 
 /* Safe area helpers */
@@ -98,13 +108,12 @@
   padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* Minimum 48x48 touch targets */
 .touch-target {
   min-width: 48px;
   min-height: 48px;
 }
 
-/* Smooth view entry transition (opacity-only so no transform traps fixed/scroll contexts) */
+/* Opacity-only smooth view fade (never blocks scroll or fixed contexts) */
 @keyframes viewFadeIn {
   from {
     opacity: 0;
@@ -115,21 +124,21 @@
 }
 
 .view-transition {
-  animation: viewFadeIn 160ms ease-out;
+  animation: viewFadeIn 150ms ease-out;
 }
 
-/* Subtle Celebration Particle Drift */
+/* Subtle Celebration Drift */
 @keyframes floatSparkle {
   0% {
     opacity: 0;
-    transform: translateY(12px) scale(0.7);
+    transform: translateY(10px) scale(0.75);
   }
   25% {
-    opacity: 0.75;
+    opacity: 0.65;
   }
   100% {
     opacity: 0;
-    transform: translateY(-76px) scale(1);
+    transform: translateY(-70px) scale(1);
   }
 }
 
@@ -137,18 +146,19 @@
   animation: floatSparkle 3.2s ease-out infinite;
 }
 
-/* Hide scrollbars cleanly for horizontal chip bars */
-.no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
 
 @keyframes arcPulse {
   0%, 100% {
-    opacity: 0.85;
+    opacity: 0.72;
   }
   50% {
     opacity: 1;
@@ -162,12 +172,12 @@
 /* 4s Inhale / 4s Exhale Breathing Pulse Ring */
 @keyframes breatheRing {
   0%, 100% {
-    transform: scale(0.86);
-    opacity: 0.35;
+    transform: scale(0.88);
+    opacity: 0.32;
   }
   50% {
-    transform: scale(1.14);
-    opacity: 0.9;
+    transform: scale(1.12);
+    opacity: 0.85;
   }
 }
 
@@ -175,13 +185,13 @@
   animation: breatheRing 8s ease-in-out infinite;
 }
 
-/* Subtle Mint Border Pulse on PR / Set Progression */
+/* Subtle Sage Border Pulse on Progression */
 @keyframes champagnePulse {
   0% {
-    border-color: #8CE6AE;
+    border-color: #9CC8BA;
   }
   100% {
-    border-color: rgba(140, 230, 174, 0.35);
+    border-color: #1E2328;
   }
 }
 
@@ -190,5 +200,5 @@
 }
 
 input[type='range'] {
-  accent-color: #8CE6AE;
+  accent-color: #9CC8BA;
 }

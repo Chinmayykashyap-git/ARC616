@@ -765,11 +765,11 @@ export function computeArmBalance(
 ): ArmBalanceMetric[] {
   const exMap = new Map(exercises.map((e) => [e.id, e]));
   const categories = [
-    { key: 'triceps', label: 'Triceps', color: '#00D9FF' },
-    { key: 'biceps', label: 'Biceps', color: '#8CE6AE' },
-    { key: 'brachialis', label: 'Brachialis', color: '#2ECC71' },
-    { key: 'forearms', label: 'Forearms', color: '#A78BFA' },
-    { key: 'lateral_delts', label: 'Side Delts', color: '#F59E0B' },
+    { key: 'triceps', label: 'Triceps', color: '#9CC8BA' },
+    { key: 'biceps', label: 'Biceps', color: '#7AA699' },
+    { key: 'brachialis', label: 'Brachialis', color: '#5D8078' },
+    { key: 'forearms', label: 'Forearms', color: '#4A555E' },
+    { key: 'lateral_delts', label: 'Side Delts', color: '#838D96' },
   ];
 
   const planned: Record<string, number> = { triceps: 0, biceps: 0, brachialis: 0, forearms: 0, lateral_delts: 0 };
