@@ -1,0 +1,592 @@
+import {
+  ActiveWorkoutState,
+  BodyMetric,
+  Exercise,
+  PersonalRecord,
+  ProgressPhoto,
+  RecoveryEntry,
+  RoutineDay,
+  SyncConflict,
+  SyncEntity,
+  SyncLogEntry,
+  SyncQueueItem,
+  SyncTableName,
+  UserProfile,
+  WorkoutSession,
+  WorkoutSet,
+} from '../types';
+import { generateUUID, getDB } from './database';
+import { SEED_EXERCISES } from '../data/exerciseLibrary';
+import { SEED_ARC616_ROUTINES } from '../data/arc616Program';
+import { calculateEstimated1RM } from '../services/calculations';
+
+export interface HydratedState {
+  profile: UserProfile | null;
+  needsOnboarding: boolean;
+  exercises: Exercise[];
+  routines: RoutineDay[];
+  workouts: WorkoutSession[];
+  sets: WorkoutSet[];
+  personalRecords: PersonalRecord[];
+  bodyMetrics: BodyMetric[];
+  progressPhotos: ProgressPhoto[];
+  recoveryLog: RecoveryEntry[];
+  syncLog: SyncLogEntry[];
+  syncQueue: SyncQueueItem[];
+  syncConflicts: SyncConflict[];
+  activeWorkout: ActiveWorkoutState | null;
+}
+
+async function enqueueSync(
+  table: SyncTableName,
+  record: SyncEntity,
+  operation: 'upsert' | 'delete' = 'upsert'
+): Promise<void> {
+  const db = await getDB();
+  const existingQueue = await db.getAll('sync_queue');
+  const existing = existingQueue.find((q) => q.table === table && q.recordId === record.id);
+  const item: SyncQueueItem = {
+    queueId: existing ? existing.queueId : generateUUID(),
+    table,
+    recordId: record.id,
+    operation,
+    payload: record,
+    enqueuedAt: new Date().toISOString(),
+    retryCount: 0,
+  };
+  await db.put('sync_queue', item);
+}
+
+/**
+ * Seeds ONLY the generic 48-exercise armoury and ARC 616 8-day routine templates.
+ * USER_PROFILE and BODY_METRICS remain intentionally blank until the user completes onboarding.
+ */
+export async function seedIfNeeded(): Promise<void> {
+  const db = await getDB();
+
+  const exerciseCount = await db.count('EXERCISE_LIBRARY');
+  if (exerciseCount === 0) {
+    const tx = db.transaction('EXERCISE_LIBRARY', 'readwrite');
+    for (const ex of SEED_EXERCISES) {
+      await tx.store.put(ex);
+    }
+    await tx.done;
+  }
+
+  const routineCount = await db.count('ROUTINES');
+  if (routineCount === 0) {
+    const tx = db.transaction('ROUTINES', 'readwrite');
+    for (const r of SEED_ARC616_ROUTINES) {
+      await tx.store.put(r);
+    }
+    await tx.done;
+  }
+}
+
+export async function loadAllLocalData(): Promise<HydratedState> {
+  await seedIfNeeded();
+  const db = await getDB();
+
+  const [
+    profiles,
+    exercises,
+    routines,
+    workouts,
+    sets,
+    personalRecords,
+    bodyMetrics,
+    progressPhotos,
+    recoveryLog,
+    syncLog,
+    syncQueue,
+    syncConflicts,
+    activeWorkouts,
+  ] = await Promise.all([
+    db.getAll('USER_PROFILE'),
+    db.getAll('EXERCISE_LIBRARY'),
+    db.getAll('ROUTINES'),
+    db.getAll('WORKOUT_HISTORY'),
+    db.getAll('WORKOUT_SETS'),
+    db.getAll('PERSONAL_RECORDS'),
+    db.getAll('BODY_METRICS'),
+    db.getAll('PROGRESS_PHOTOS'),
+    db.getAll('RECOVERY_LOG'),
+    db.getAll('SYNC_LOG'),
+    db.getAll('sync_queue'),
+    db.getAll('sync_conflicts'),
+    db.getAll('active_workout'),
+  ]);
+
+  const activeProfile = profiles.find((p) => !p.deleted) || null;
+  const needsOnboarding = !activeProfile || !activeProfile.onboardingCompleted || !activeProfile.athleteName.trim();
+
+  return {
+    profile: activeProfile,
+    needsOnboarding,
+    exercises: exercises.filter((e) => !e.deleted).sort((a, b) => a.name.localeCompare(b.name)),
+    routines: routines.filter((r) => !r.deleted).sort((a, b) => a.dayNumber - b.dayNumber),
+    workouts: workouts
+      .filter((w) => !w.deleted)
+      .sort((a, b) => (b.completedAt || b.startedAt).localeCompare(a.completedAt || a.startedAt)),
+    sets: sets.filter((s) => !s.deleted),
+    personalRecords: personalRecords
+      .filter((p) => !p.deleted)
+      .sort((a, b) => b.achievedAt.localeCompare(a.achievedAt)),
+    bodyMetrics: bodyMetrics
+      .filter((m) => !m.deleted)
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    progressPhotos: progressPhotos
+      .filter((p) => !p.deleted)
+      .sort((a, b) => b.date.localeCompare(a.date)),
+    recoveryLog: recoveryLog
+      .filter((r) => !r.deleted)
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    syncLog: syncLog.sort((a, b) => b.syncedAt.localeCompare(a.syncedAt)).slice(0, 40),
+    syncQueue,
+    syncConflicts,
+    activeWorkout: activeWorkouts[0] || null,
+  };
+}
+
+export async function saveProfile(profile: UserProfile): Promise<UserProfile> {
+  const db = await getDB();
+  const updated: UserProfile = {
+    ...profile,
+    version: (profile.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('USER_PROFILE', updated);
+  await enqueueSync('USER_PROFILE', updated, 'upsert');
+  return updated;
+}
+
+export async function completeOnboardingProfile(profile: UserProfile): Promise<UserProfile> {
+  const db = await getDB();
+  // Ensure clean single primary profile record
+  await db.clear('USER_PROFILE');
+  const saved = await saveProfile({ ...profile, onboardingCompleted: true });
+
+  // Seed Day-0 body metric from the user's own onboarding current weight
+  if (saved.startingWeightKg > 0) {
+    await upsertDailyBodyMetric(saved.startDate, {
+      weightKg: saved.startingWeightKg,
+      notes: 'Starting weight logged during onboarding',
+    });
+  }
+  return saved;
+}
+
+export async function resetAllAppData(): Promise<void> {
+  const db = await getDB();
+  const stores = [
+    'USER_PROFILE',
+    'WORKOUT_HISTORY',
+    'EXERCISE_LIBRARY',
+    'WORKOUT_SETS',
+    'ROUTINES',
+    'PERSONAL_RECORDS',
+    'BODY_METRICS',
+    'PROGRESS_PHOTOS',
+    'RECOVERY_LOG',
+    'SYNC_LOG',
+    'sync_queue',
+    'sync_conflicts',
+    'active_workout',
+    'app_meta',
+  ] as const;
+
+  for (const s of stores) {
+    await db.clear(s);
+  }
+  await seedIfNeeded();
+}
+
+export async function saveExercise(exercise: Exercise): Promise<Exercise> {
+  const db = await getDB();
+  const updated: Exercise = {
+    ...exercise,
+    id: exercise.id || generateUUID(),
+    version: (exercise.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('EXERCISE_LIBRARY', updated);
+  await enqueueSync('EXERCISE_LIBRARY', updated, 'upsert');
+  return updated;
+}
+
+export async function saveRoutineDay(routine: RoutineDay): Promise<RoutineDay> {
+  const db = await getDB();
+  const updated: RoutineDay = {
+    ...routine,
+    version: (routine.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('ROUTINES', updated);
+  await enqueueSync('ROUTINES', updated, 'upsert');
+  return updated;
+}
+
+export async function persistActiveWorkout(active: ActiveWorkoutState | null): Promise<void> {
+  const db = await getDB();
+  await db.clear('active_workout');
+  if (active) {
+    await db.put('active_workout', active);
+  }
+}
+
+export async function commitCompletedWorkout(
+  active: ActiveWorkoutState,
+  profile: UserProfile,
+  existingPRs: PersonalRecord[],
+  latestReadiness?: number,
+  stepsCompleted?: number
+): Promise<{
+  session: WorkoutSession;
+  savedSets: WorkoutSet[];
+  newPRs: PersonalRecord[];
+  updatedProfile: UserProfile;
+}> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const durationMinutes = Math.max(
+    1,
+    Math.round((new Date(now).getTime() - new Date(active.startedAt).getTime()) / 60000)
+  );
+
+  const allSets: WorkoutSet[] = [];
+  const prBestByExercise = new Map<string, PersonalRecord>();
+  existingPRs.forEach((pr) => {
+    const cur = prBestByExercise.get(pr.exerciseId);
+    if (!cur || pr.estimated1RM > cur.estimated1RM) {
+      prBestByExercise.set(pr.exerciseId, pr);
+    }
+  });
+
+  const newPRs: PersonalRecord[] = [];
+  let totalVolumeKg = 0;
+  let totalHardSets = 0;
+  let rpeSum = 0;
+  let rpeCount = 0;
+
+  for (const ex of active.exercises) {
+    for (const s of ex.sets) {
+      if (!s.completed) continue;
+      const e1rm = calculateEstimated1RM(s.weightKg, s.reps);
+      const vol = Math.round(s.weightKg * s.reps * 10) / 10;
+      let isPR = false;
+
+      if (s.setType !== 'warmup' && s.weightKg > 0 && s.reps > 0) {
+        totalVolumeKg += vol;
+        totalHardSets += 1;
+        if (s.rpe > 0) {
+          rpeSum += s.rpe;
+          rpeCount += 1;
+        }
+
+        const prevBest = prBestByExercise.get(ex.exerciseId);
+        if (!prevBest || e1rm > prevBest.estimated1RM) {
+          isPR = true;
+          const prRecord: PersonalRecord = {
+            id: generateUUID(),
+            version: 1,
+            updatedAt: now,
+            exerciseId: ex.exerciseId,
+            exerciseName: ex.exerciseName,
+            weightKg: s.weightKg,
+            reps: s.reps,
+            estimated1RM: e1rm,
+            volumeKg: vol,
+            achievedAt: now,
+            workoutId: active.workoutId,
+            cycleNumber: active.cycleNumber,
+          };
+          prBestByExercise.set(ex.exerciseId, prRecord);
+          const idx = newPRs.findIndex((p) => p.exerciseId === ex.exerciseId);
+          if (idx >= 0) newPRs[idx] = prRecord;
+          else newPRs.push(prRecord);
+        }
+      }
+
+      const finalSet: WorkoutSet = {
+        ...s,
+        workoutId: active.workoutId,
+        exerciseId: ex.exerciseId,
+        exerciseName: ex.exerciseName,
+        estimated1RM: e1rm,
+        volumeKg: vol,
+        isPR,
+        version: (s.version || 0) + 1,
+        updatedAt: now,
+        completedAt: s.completedAt || now,
+      };
+      allSets.push(finalSet);
+    }
+  }
+
+  const session: WorkoutSession = {
+    id: active.workoutId,
+    version: 1,
+    updatedAt: now,
+    cycleNumber: active.cycleNumber,
+    dayNumber: active.dayNumber,
+    routineTitle: active.routineTitle,
+    startedAt: active.startedAt,
+    completedAt: now,
+    durationMinutes,
+    totalVolumeKg: Math.round(totalVolumeKg),
+    totalHardSets,
+    averageRpe: rpeCount > 0 ? Math.round((rpeSum / rpeCount) * 10) / 10 : 0,
+    prCount: newPRs.length,
+    exerciseCount: active.exercises.length,
+    readinessAtStart: latestReadiness,
+    notes: active.notes,
+    isRecoverySession: active.isRecoverySession,
+    stepsCompleted,
+  };
+
+  await db.put('WORKOUT_HISTORY', session);
+  await enqueueSync('WORKOUT_HISTORY', session, 'upsert');
+
+  for (const s of allSets) {
+    await db.put('WORKOUT_SETS', s);
+    await enqueueSync('WORKOUT_SETS', s, 'upsert');
+  }
+
+  for (const pr of newPRs) {
+    await db.put('PERSONAL_RECORDS', pr);
+    await enqueueSync('PERSONAL_RECORDS', pr, 'upsert');
+  }
+
+  let nextDay = profile.currentCycleDay;
+  let nextCycle = profile.currentCycleNumber;
+  if (active.dayNumber === profile.currentCycleDay) {
+    if (profile.currentCycleDay >= 8) {
+      nextDay = 1;
+      nextCycle = profile.currentCycleNumber + 1;
+    } else {
+      nextDay = profile.currentCycleDay + 1;
+    }
+  }
+
+  const updatedProfile = await saveProfile({
+    ...profile,
+    currentCycleDay: nextDay,
+    currentCycleNumber: nextCycle,
+  });
+
+  await db.clear('active_workout');
+
+  return { session, savedSets: allSets, newPRs, updatedProfile };
+}
+
+export async function deleteWorkoutSession(workoutId: string): Promise<void> {
+  const db = await getDB();
+  const workout = await db.get('WORKOUT_HISTORY', workoutId);
+  if (workout) {
+    const tombstone: WorkoutSession = {
+      ...workout,
+      deleted: true,
+      version: (workout.version || 0) + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    await db.put('WORKOUT_HISTORY', tombstone);
+    await enqueueSync('WORKOUT_HISTORY', tombstone, 'delete');
+  }
+
+  const allSets = await db.getAllFromIndex('WORKOUT_SETS', 'by-workout', workoutId);
+  for (const s of allSets) {
+    const t: WorkoutSet = {
+      ...s,
+      deleted: true,
+      version: (s.version || 0) + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    await db.put('WORKOUT_SETS', t);
+    await enqueueSync('WORKOUT_SETS', t, 'delete');
+  }
+}
+
+/**
+ * Date-keyed upsert for BODY_METRICS so editing a calendar date NEVER creates duplicate records.
+ */
+export async function upsertDailyBodyMetric(
+  date: string,
+  patch: Partial<Omit<BodyMetric, 'id' | 'version' | 'updatedAt' | 'date'>>
+): Promise<BodyMetric> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const existingForDate = (await db.getAllFromIndex('BODY_METRICS', 'by-date', date)).find((m) => !m.deleted);
+
+  const merged: BodyMetric = {
+    id: existingForDate?.id || `metric-date-${date}`,
+    version: (existingForDate?.version || 0) + 1,
+    updatedAt: now,
+    deleted: false,
+    date,
+    weightKg: patch.weightKg !== undefined ? patch.weightKg : existingForDate?.weightKg ?? 0,
+    waistCm: patch.waistCm !== undefined ? patch.waistCm : existingForDate?.waistCm,
+    chestCm: patch.chestCm !== undefined ? patch.chestCm : existingForDate?.chestCm,
+    armsCm: patch.armsCm !== undefined ? patch.armsCm : existingForDate?.armsCm,
+    thighsCm: patch.thighsCm !== undefined ? patch.thighsCm : existingForDate?.thighsCm,
+    calvesCm: patch.calvesCm !== undefined ? patch.calvesCm : existingForDate?.calvesCm,
+    bodyFatPct: patch.bodyFatPct !== undefined ? patch.bodyFatPct : existingForDate?.bodyFatPct,
+    caloriesConsumed:
+      patch.caloriesConsumed !== undefined ? patch.caloriesConsumed : existingForDate?.caloriesConsumed,
+    proteinGrams: patch.proteinGrams !== undefined ? patch.proteinGrams : existingForDate?.proteinGrams,
+    steps: patch.steps !== undefined ? patch.steps : existingForDate?.steps,
+    notes: patch.notes !== undefined ? patch.notes : existingForDate?.notes,
+  };
+
+  await db.put('BODY_METRICS', merged);
+  await enqueueSync('BODY_METRICS', merged, 'upsert');
+  return merged;
+}
+
+export async function saveBodyMetric(
+  metric: Omit<BodyMetric, 'id' | 'version' | 'updatedAt'> & { id?: string; version?: number }
+): Promise<BodyMetric> {
+  return upsertDailyBodyMetric(metric.date, metric);
+}
+
+export async function deleteBodyMetric(id: string): Promise<void> {
+  const db = await getDB();
+  const existing = await db.get('BODY_METRICS', id);
+  if (!existing) return;
+  const tombstone: BodyMetric = {
+    ...existing,
+    deleted: true,
+    version: (existing.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('BODY_METRICS', tombstone);
+  await enqueueSync('BODY_METRICS', tombstone, 'delete');
+}
+
+export async function saveRecoveryEntry(
+  entry: Omit<RecoveryEntry, 'id' | 'version' | 'updatedAt'> & { id?: string; version?: number }
+): Promise<RecoveryEntry> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const existing = entry.id
+    ? await db.get('RECOVERY_LOG', entry.id)
+    : (await db.getAllFromIndex('RECOVERY_LOG', 'by-date', entry.date)).find((r) => !r.deleted);
+  const record: RecoveryEntry = {
+    ...entry,
+    id: existing?.id || entry.id || `recovery-date-${entry.date}`,
+    version: (existing?.version || entry.version || 0) + 1,
+    updatedAt: now,
+  };
+  await db.put('RECOVERY_LOG', record);
+  await enqueueSync('RECOVERY_LOG', record, 'upsert');
+  return record;
+}
+
+export async function saveProgressPhoto(
+  photo: Omit<ProgressPhoto, 'id' | 'version' | 'updatedAt'> & { id?: string }
+): Promise<ProgressPhoto> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const record: ProgressPhoto = {
+    ...photo,
+    id: photo.id || generateUUID(),
+    version: 1,
+    updatedAt: now,
+  };
+  await db.put('PROGRESS_PHOTOS', record);
+  await enqueueSync('PROGRESS_PHOTOS', record, 'upsert');
+  return record;
+}
+
+export async function deleteProgressPhoto(id: string): Promise<void> {
+  const db = await getDB();
+  const existing = await db.get('PROGRESS_PHOTOS', id);
+  if (!existing) return;
+  const tombstone: ProgressPhoto = {
+    ...existing,
+    deleted: true,
+    version: (existing.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('PROGRESS_PHOTOS', tombstone);
+  await enqueueSync('PROGRESS_PHOTOS', tombstone, 'delete');
+}
+
+export async function appendSyncLog(entry: Omit<SyncLogEntry, 'id' | 'version' | 'updatedAt'>): Promise<SyncLogEntry> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const record: SyncLogEntry = {
+    ...entry,
+    id: generateUUID(),
+    version: 1,
+    updatedAt: now,
+  };
+  await db.put('SYNC_LOG', record);
+  return record;
+}
+
+export async function getAllTablesForExport() {
+  const db = await getDB();
+  return {
+    exportedAt: new Date().toISOString(),
+    app: 'ARC 616',
+    schemaVersion: 1,
+    tables: {
+      USER_PROFILE: await db.getAll('USER_PROFILE'),
+      WORKOUT_HISTORY: await db.getAll('WORKOUT_HISTORY'),
+      EXERCISE_LIBRARY: await db.getAll('EXERCISE_LIBRARY'),
+      WORKOUT_SETS: await db.getAll('WORKOUT_SETS'),
+      ROUTINES: await db.getAll('ROUTINES'),
+      PERSONAL_RECORDS: await db.getAll('PERSONAL_RECORDS'),
+      BODY_METRICS: await db.getAll('BODY_METRICS'),
+      PROGRESS_PHOTOS: await db.getAll('PROGRESS_PHOTOS'),
+      RECOVERY_LOG: await db.getAll('RECOVERY_LOG'),
+      SYNC_LOG: await db.getAll('SYNC_LOG'),
+    },
+  };
+}
+
+export async function restoreFromTableBundle(
+  tables: Partial<Record<SyncTableName, SyncEntity[]>>,
+  clearBeforeRestore = false
+): Promise<number> {
+  const db = await getDB();
+  const tableNames: SyncTableName[] = [
+    'USER_PROFILE',
+    'WORKOUT_HISTORY',
+    'EXERCISE_LIBRARY',
+    'WORKOUT_SETS',
+    'ROUTINES',
+    'PERSONAL_RECORDS',
+    'BODY_METRICS',
+    'PROGRESS_PHOTOS',
+    'RECOVERY_LOG',
+    'SYNC_LOG',
+  ];
+
+  let restoredCount = 0;
+
+  for (const table of tableNames) {
+    const incoming = tables[table];
+    if (!incoming || !Array.isArray(incoming)) continue;
+    const tx = db.transaction(table, 'readwrite');
+    if (clearBeforeRestore) {
+      await tx.store.clear();
+    }
+    for (const rec of incoming) {
+      if (!rec || !rec.id) continue;
+      const existing = await tx.store.get(rec.id);
+      if (
+        !existing ||
+        (rec.version || 0) > (existing.version || 0) ||
+        ((rec.version || 0) === (existing.version || 0) && (rec.updatedAt || '') >= (existing.updatedAt || ''))
+      ) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await tx.store.put(rec as any);
+        restoredCount++;
+      }
+    }
+    await tx.done;
+  }
+
+  return restoredCount;
+}
