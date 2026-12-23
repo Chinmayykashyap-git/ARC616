@@ -521,7 +521,7 @@ export const HomePage: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-obsidian-light border-t sm:border border-white/[0.08] p-5 pb-safe space-y-4 view-transition"
+            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-obsidian-light border-t sm:border border-white/[0.08] p-5 pb-safe space-y-4 view-transition"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

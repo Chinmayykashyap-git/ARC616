@@ -622,7 +622,7 @@ export const TrainPage: React.FC = () => {
     const curBadge = nextIncomplete ? pulseBadges[nextIncomplete.id] : null;
 
     return (
-      <div className="min-h-[82vh] flex flex-col justify-between gap-4 touch-pan-y overscroll-none view-transition">
+      <div className="min-h-[82dvh] flex flex-col justify-between gap-4 view-transition">
         {/* Minimal Focus Bar */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -772,7 +772,7 @@ export const TrainPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-3.5 pb-6 touch-pan-y overscroll-none">
+    <div className="space-y-3.5 pb-6">
       {/* Live Session Telemetry Header */}
       <div className="arc-panel rounded-2xl p-3.5 space-y-2.5">
         <div className="flex items-start justify-between gap-2">

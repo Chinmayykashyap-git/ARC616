@@ -182,7 +182,7 @@ export const OnboardingModal: React.FC<Props> = ({ onComplete, onImportBackup })
   const initials = deriveInitials(name);
 
   return (
-    <div className="min-h-screen w-full bg-obsidian text-titanium-bright flex flex-col justify-between px-4 py-6 pt-safe pb-safe">
+    <div className="min-h-dvh w-full bg-obsidian text-titanium-bright flex flex-col justify-between px-4 py-6 pt-safe pb-safe">
       <div className="w-full max-w-md mx-auto space-y-5 my-auto">
         {/* Clean Brand Header (Plain Crisp Text) */}
         <div className="space-y-3">

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -78,8 +78,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isNavActive = (id: 'home' | 'analytics' | 'train' | 'arc616' | 'more') =>
     !secondaryView && activeTab === id;
 
+  // Scroll to top cleanly when switching pages/modules
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab, secondaryView]);
+
   return (
-    <div className="min-h-screen w-full bg-obsidian text-titanium-bright flex flex-col">
+    <div className="min-h-dvh w-full bg-obsidian text-titanium-bright">
       {/* Clean Matte Top Header (Home uses its own fintech avatar/greeting row; subpages use this bar) */}
       {!hideChrome && !isHomeRoot && (
         <header className="sticky top-0 z-30 bg-obsidian border-b border-white/[0.06] pt-safe">
@@ -116,12 +121,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </header>
       )}
 
-      {/* Main Content Container */}
+      {/* Main Content Container — scrolls naturally via document body */}
       <main
         key={`${activeTab}-${secondaryView || 'main'}`}
-        className={`flex-1 w-full max-w-3xl mx-auto px-4 ${
-          hideChrome ? 'pt-safe pb-24' : isHomeRoot ? 'pt-safe pb-nav-safe' : 'pt-3.5 pb-nav-safe'
-        } overflow-x-hidden view-transition`}
+        className={`w-full max-w-3xl mx-auto px-4 ${
+          hideChrome ? 'pt-safe pb-24' : isHomeRoot ? 'pt-safe pb-28' : 'pt-3.5 pb-28'
+        } view-transition`}
       >
         {children}
       </main>
@@ -143,7 +148,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {!hideChrome && (
         <nav
           aria-label="Primary Navigation"
-          className="fixed bottom-0 inset-x-0 z-40 bg-doom-deep border-t border-white/[0.06] pb-safe"
+          className="fixed bottom-0 left-0 right-0 z-40 bg-doom-deep border-t border-white/[0.06] pb-safe"
         >
           <div className="max-w-3xl mx-auto grid grid-cols-5 items-center h-[64px] px-2">
             <button
