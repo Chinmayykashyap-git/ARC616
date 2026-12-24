@@ -143,7 +143,7 @@ export const HomePage: React.FC = () => {
     return undefined;
   }, [routines, todayRoutine]);
 
-  // Mifflin-St Jeor BMR, TDEE, Body Profile & Live Daily Deficit
+  // Mifflin-St Jeor BMR, Max Calorie Limit (TDEE / Maintenance Ceiling) & Target Plan
   const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
   const userAge = profile.age && profile.age > 0 ? profile.age : 25;
   const userSex = profile.sex === 'Female' ? 'Female' : 'Male';
@@ -154,44 +154,55 @@ export const HomePage: React.FC = () => {
     () => calculateBMR(activeWeightKg, profile.heightCm, userAge, userSex),
     [activeWeightKg, profile.heightCm, userAge, userSex]
   );
-  const tdee = useMemo(() => calculateTDEE(bmr, userActivity), [bmr, userActivity]);
+  const maxCalorieLimit = useMemo(() => calculateTDEE(bmr, userActivity), [bmr, userActivity]);
   const bodyProfile = useMemo(
     () => getBodyProfile(activeWeightKg, profile.heightCm, bmr),
     [activeWeightKg, bmr, profile.heightCm]
   );
 
-  const restingPct = tdee > 0 ? Math.min(100, Math.round((bmr / tdee) * 100)) : 75;
+  const restingPct = maxCalorieLimit > 0 ? Math.min(100, Math.round((bmr / maxCalorieLimit) * 100)) : 75;
   const activityPct = Math.max(0, 100 - restingPct);
 
   const calorieCeiling = getAutoAdjustedCalorieTarget(profile, activeWeightKg);
   const todayIso = todayLocalIso;
   const todayMetric = bodyMetrics.find((m) => m.date === todayIso);
-  const loggedCaloriesToday =
-    todayMetric?.caloriesConsumed && todayMetric.caloriesConsumed > 0
-      ? todayMetric.caloriesConsumed
-      : latestRecovery?.date === todayIso && latestRecovery.caloriesKcal > 0
-      ? latestRecovery.caloriesKcal
+
+  const currentWeightDisplay = activeWeightKg > 0 ? toDisplayWeight(activeWeightKg, unit) : null;
+  const targetWeightDisplay =
+    profile.targetWeightKg > 0 ? toDisplayWeight(profile.targetWeightKg, unit) : null;
+  const remainingDisplay =
+    currentWeightDisplay !== null && targetWeightDisplay !== null
+      ? Math.max(0, currentWeightDisplay - targetWeightDisplay)
       : null;
 
-  const activeCaloriesForDeficit = loggedCaloriesToday ?? calorieCeiling;
-  const netBalanceKcal = tdee > 0 && activeCaloriesForDeficit > 0 ? activeCaloriesForDeficit - tdee : null;
-  const isSurplus = netBalanceKcal !== null && netBalanceKcal > 0;
-  const heroLabel = isSurplus ? 'DAILY SURPLUS' : 'DAILY DEFICIT';
-  const heroNumber =
-    netBalanceKcal !== null
-      ? `${netBalanceKcal < 0 ? '—' : '+'}${Math.abs(netBalanceKcal).toLocaleString()}`
-      : calorieCeiling > 0
-      ? calorieCeiling.toLocaleString()
-      : '—';
+  const deadlineMeta = useMemo(() => {
+    if (!profile.targetDate) return { formatted: '', daysLeft: null as number | null };
+    const targetObj = new Date(`${profile.targetDate}T12:00:00`);
+    if (Number.isNaN(targetObj.getTime())) return { formatted: '', daysLeft: null as number | null };
+    const todayNoon = new Date(`${todayLocalIso}T12:00:00`);
+    const daysLeft = Math.max(0, Math.ceil((targetObj.getTime() - todayNoon.getTime()) / 86400000));
+    const formatted = targetObj.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return { formatted, daysLeft };
+  }, [profile.targetDate, todayLocalIso]);
 
   const [quickHeight, setQuickHeight] = useState(String(profile.heightCm || ''));
   const [quickWeight, setQuickWeight] = useState(
-    activeWeightKg > 0 ? String(toDisplayWeight(activeWeightKg, unit)) : ''
+    currentWeightDisplay !== null ? String(currentWeightDisplay) : ''
   );
+  const [quickTargetWeight, setQuickTargetWeight] = useState(
+    targetWeightDisplay !== null ? String(targetWeightDisplay) : ''
+  );
+  const [quickTargetDate, setQuickTargetDate] = useState(profile.targetDate || '');
 
   const openBmrSheet = () => {
     setQuickHeight(String(profile.heightCm || ''));
-    setQuickWeight(activeWeightKg > 0 ? String(toDisplayWeight(activeWeightKg, unit)) : '');
+    setQuickWeight(currentWeightDisplay !== null ? String(currentWeightDisplay) : '');
+    setQuickTargetWeight(targetWeightDisplay !== null ? String(targetWeightDisplay) : '');
+    setQuickTargetDate(profile.targetDate || '');
     setShowBmrSheet(true);
   };
 
@@ -199,8 +210,23 @@ export const HomePage: React.FC = () => {
     e.preventDefault();
     const h = parseInt(quickHeight, 10);
     const wDisplay = parseFloat(quickWeight);
+    const twDisplay = parseFloat(quickTargetWeight);
+
+    const profilePatch: Partial<typeof profile> = {};
     if (h > 90 && h !== profile.heightCm) {
-      await updateProfile({ heightCm: h });
+      profilePatch.heightCm = h;
+    }
+    if (twDisplay > 20) {
+      const nextTargetKg = fromDisplayWeight(twDisplay, unit);
+      if (Math.abs(nextTargetKg - profile.targetWeightKg) > 0.01) {
+        profilePatch.targetWeightKg = nextTargetKg;
+      }
+    }
+    if (quickTargetDate && quickTargetDate !== profile.targetDate) {
+      profilePatch.targetDate = quickTargetDate;
+    }
+    if (Object.keys(profilePatch).length > 0) {
+      await updateProfile(profilePatch);
     }
     if (wDisplay > 20) {
       await upsertDailyCheckIn(todayIso, { weightKg: fromDisplayWeight(wDisplay, unit) });
@@ -325,7 +351,7 @@ export const HomePage: React.FC = () => {
         </button>
       )}
 
-      {/* Calm Biometric Luxury Hero Card (#14181B) */}
+      {/* Target Plan & Max Calorie Limit Hero Card (#14181B) */}
       <div
         role="button"
         tabIndex={0}
@@ -336,36 +362,43 @@ export const HomePage: React.FC = () => {
             openBmrSheet();
           }
         }}
-        data-testid="deficit-hero-card"
-        className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-5 space-y-5 cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out"
+        data-testid="target-plan-hero-card"
+        className="rounded-3xl bg-[#14181B] border border-[#1E2328] p-6 space-y-5 cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out"
       >
-        <div className="text-center space-y-2 pt-1">
+        <div className="text-center space-y-2 pt-0.5">
           <div className="text-[10px] font-medium tracking-[0.2em] uppercase text-[#838D96]">
-            {heroLabel} {loggedCaloriesToday ? '· LOGGED' : '· TARGET'}
+            MAX CALORIE LIMIT · MAINTENANCE CEILING
           </div>
           <div className="flex items-baseline justify-center gap-1.5">
-            <span className="text-[46px] font-semibold tracking-[-0.03em] leading-none text-white tabular-nums">
-              {heroNumber}
+            <span className="text-[44px] font-semibold tracking-[-0.03em] leading-none text-white tabular-nums">
+              {maxCalorieLimit > 0 ? maxCalorieLimit.toLocaleString() : '—'}
             </span>
             <span className="text-base font-medium text-[#9CC8BA]">kcal</span>
           </div>
+          <p className="text-xs text-[#838D96]">
+            Stay below this to keep losing weight
+          </p>
         </div>
 
-        {/* Bottom Metadata Row: BMR • Body Profile Pill • Weight Trajectory */}
-        <div className="pt-3.5 border-t border-[#1E2328] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-[#838D96] tabular-nums">
-            BMR <strong className="text-white font-medium">{bmr > 0 ? `${bmr.toLocaleString()} kcal` : '—'}</strong>
+        {/* Bottom 3-Pill Row: Current -> Target | Remaining To Go | Deadline & Days Left */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[#1E2328] text-xs">
+          <span className="font-medium text-white tabular-nums">
+            {currentWeightDisplay !== null ? currentWeightDisplay : '—'} →{' '}
+            {targetWeightDisplay !== null ? targetWeightDisplay : '—'} {unit}
           </span>
 
-          <span className="bg-[#1E2328] text-[#9CC8BA] px-2.5 py-0.5 rounded-full text-[11px] font-medium">
-            {bodyProfile.shortLabel}
+          <span className="bg-[#1E2328] text-[#9CC8BA] px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums">
+            {remainingDisplay !== null
+              ? remainingDisplay <= 0
+                ? 'Goal reached'
+                : `${remainingDisplay.toFixed(1)} ${unit} to go`
+              : 'Set target'}
           </span>
 
-          <span className="text-[#838D96] tabular-nums">
-            <strong className="text-white font-medium">
-              {activeWeightKg > 0 ? toDisplayWeight(activeWeightKg, unit) : '—'}
-            </strong>{' '}
-            → {profile.targetWeightKg > 0 ? toDisplayWeight(profile.targetWeightKg, unit) : '—'} {unit}
+          <span className="text-[11px] text-[#838D96] tabular-nums">
+            {deadlineMeta.formatted && deadlineMeta.daysLeft !== null
+              ? `${deadlineMeta.formatted} · ${deadlineMeta.daysLeft}d left`
+              : 'Set deadline'}
           </span>
         </div>
       </div>
@@ -648,13 +681,13 @@ export const HomePage: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">MIFFLIN-ST JEOR</div>
-                <h3 className="text-lg font-semibold text-white mt-0.5">BMR & Metabolic Breakdown</h3>
+                <h3 className="text-lg font-semibold text-white mt-0.5">Target Plan & Calorie Ceiling</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBmrSheet(false)}
                 className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96]"
-                aria-label="Close BMR Breakdown"
+                aria-label="Close Target Plan Breakdown"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -668,18 +701,22 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
               <div className="rounded-xl bg-[#1E2328] p-3">
-                <div className="text-[11px] text-[#838D96]">TDEE ({activityLabel})</div>
+                <div className="text-[11px] text-[#838D96]">Max ({activityLabel})</div>
                 <div className="text-base font-semibold text-[#9CC8BA] mt-0.5">
-                  {tdee > 0 ? tdee.toLocaleString() : '—'}
+                  {maxCalorieLimit > 0 ? maxCalorieLimit.toLocaleString() : '—'}
                 </div>
               </div>
               <div className="rounded-xl bg-[#1E2328] p-3">
-                <div className="text-[11px] text-[#838D96]">{isSurplus ? 'Surplus' : 'Deficit'}</div>
+                <div className="text-[11px] text-[#838D96]">Daily Goal</div>
                 <div className="text-base font-semibold text-white mt-0.5">
-                  {netBalanceKcal !== null ? `${netBalanceKcal < 0 ? '—' : '+'}${Math.abs(netBalanceKcal)}` : '—'}
+                  {calorieCeiling > 0 ? calorieCeiling.toLocaleString() : '—'}
                 </div>
               </div>
             </div>
+
+            <p className="text-xs text-[#838D96] leading-relaxed">
+              Eat under <strong className="text-white tabular-nums">{maxCalorieLimit > 0 ? `${maxCalorieLimit.toLocaleString()} kcal` : 'your ceiling'}</strong> to stay in a deficit and lose weight steadily.
+            </p>
 
             {/* Resting vs Activity Split Bar */}
             <div className="space-y-1.5">
@@ -702,16 +739,26 @@ export const HomePage: React.FC = () => {
             </div>
 
             <form onSubmit={saveQuickBodyEdit} className="space-y-2.5 pt-2 border-t border-[#1E2328]">
-              <div className="text-[11px] font-medium text-[#838D96]">Quick-Edit Height & Weight</div>
+              <div className="text-[11px] font-medium text-[#838D96]">Quick-Edit Target Plan & Stats</div>
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="space-y-1">
-                  <span className="text-[11px] text-[#838D96]">Weight ({unit})</span>
+                  <span className="text-[11px] text-[#838D96]">Current ({unit})</span>
                   <input
                     type="number"
                     step="0.1"
                     value={quickWeight}
                     onChange={(e) => setQuickWeight(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-sm text-white tabular-nums"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#838D96]">Target ({unit})</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={quickTargetWeight}
+                    onChange={(e) => setQuickTargetWeight(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-sm text-[#9CC8BA] tabular-nums"
                   />
                 </label>
                 <label className="space-y-1">
@@ -723,12 +770,21 @@ export const HomePage: React.FC = () => {
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-sm text-white tabular-nums"
                   />
                 </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#838D96]">Target Date</span>
+                  <input
+                    type="date"
+                    value={quickTargetDate}
+                    onChange={(e) => setQuickTargetDate(e.target.value)}
+                    className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white tabular-nums"
+                  />
+                </label>
               </div>
               <button
                 type="submit"
                 className="w-full min-h-[46px] rounded-xl bg-[#1E2328] border border-[#9CC8BA]/30 text-[#9CC8BA] font-semibold text-sm active:scale-[0.98] transition-transform duration-100 ease-out"
               >
-                Update & Recalculate
+                Update Plan & Recalculate
               </button>
             </form>
           </div>
