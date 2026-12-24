@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
-import { OnboardingModal } from './components/onboarding/OnboardingModal';
+import { OnboardingGate } from './components/onboarding/OnboardingGate';
 import { SessionCompleteOverlay } from './components/train/SessionCompleteOverlay';
 import { InstallAppPrompt } from './components/pwa/InstallAppPrompt';
 import { HomePage } from './pages/HomePage';
@@ -23,28 +23,43 @@ const ViewRouter: React.FC = () => {
     needsOnboarding,
     completeOnboarding,
     handleImportJSON,
-    handleSignInWithGoogle,
+    authUser,
+    authLoading,
     authBusy,
+    guestMode,
+    setGuestMode,
+    handleSignInWithGoogle,
+    handleSignOut,
     activeTab,
     secondaryView,
   } = useApp();
 
-  if (!ready) {
+  // State 1: Local DB or Supabase OAuth resolution splash (prevents any login flash)
+  if (!ready || authLoading) {
     return (
-      <div className="min-h-screen bg-[#0B0D0F] flex flex-col items-center justify-center p-6 text-center space-y-2.5">
-        <ArcLogo height={24} />
-        <div className="text-xs text-[#838D96]">Loading local vault…</div>
+      <div className="min-h-[100dvh] w-full bg-[#0B0D0F] flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <ArcLogo height={26} />
+        <div className="text-xs text-[#838D96]">
+          {authLoading ? 'Signing you in…' : 'Loading local vault…'}
+        </div>
       </div>
     );
   }
 
+  // State 2 & 3: Strict 2-step onboarding gate (Step 1: Sign-In -> Step 2: Profile Tile)
+  // Returning users whose profile is restored from Supabase or IndexedDB skip straight to Home.
   if (needsOnboarding) {
     return (
-      <OnboardingModal
-        onComplete={completeOnboarding}
-        onImportBackup={handleImportJSON}
-        onGoogleSignIn={handleSignInWithGoogle}
+      <OnboardingGate
+        authUser={authUser}
+        authLoading={authLoading}
         authBusy={authBusy}
+        guestMode={guestMode}
+        onContinueOffline={() => setGuestMode(true)}
+        onGoogleSignIn={handleSignInWithGoogle}
+        onSignOut={handleSignOut}
+        onCompleteProfile={completeOnboarding}
+        onImportBackup={handleImportJSON}
       />
     );
   }

@@ -117,7 +117,10 @@ interface AppContextValue {
 
   // Google Auth (Silent Cloud Sync)
   authUser: User | null;
+  authLoading: boolean;
   authBusy: boolean;
+  guestMode: boolean;
+  setGuestMode: (enabled: boolean) => void;
   handleSignInWithGoogle: () => Promise<void>;
   handleSignOut: () => Promise<void>;
 
@@ -253,7 +256,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [moreOpen, setMoreOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
+  const [guestMode, setGuestMode] = useState(false);
 
   const [isStandalonePWA, setIsStandalonePWA] = useState<boolean>(() => isRunningStandalone());
   const [deferredInstallEvent, setDeferredInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -344,20 +349,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     let mounted = true;
-    reloadAll().then(async () => {
+    let oauthResolved = false;
+
+    const hasOAuthCallbackParams =
+      typeof window !== 'undefined' &&
+      (window.location.search.includes('code=') ||
+        window.location.hash.includes('access_token=') ||
+        window.location.hash.includes('refresh_token='));
+
+    const cleanOAuthUrlIfNeeded = () => {
+      if (typeof window === 'undefined') return;
+      if (
+        window.location.search.includes('code=') ||
+        window.location.hash.includes('access_token=')
+      ) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    };
+
+    // Safety fallback so OAuth splash never hangs indefinitely on broken/expired callbacks
+    const oauthTimeout = hasOAuthCallbackParams
+      ? setTimeout(() => {
+          if (mounted && !oauthResolved) {
+            setAuthLoading(false);
+          }
+        }, 6500)
+      : null;
+
+    reloadAll().then(async (localProfile) => {
       if (!mounted) return;
       const user = await getCurrentAuthUser();
       if (!mounted) return;
       setAuthUser(user);
-      const ping = await verifyConnectivity();
-      if (!mounted) return;
-      if (!ping.reachable) {
-        setSyncStatus('OFFLINE (LOCAL)');
-        setSyncMessage(ping.message);
-      } else if (ping.authenticated) {
-        await triggerSync();
+
+      if (user) {
+        oauthResolved = true;
+        cleanOAuthUrlIfNeeded();
+        // Pull cloud profile before leaving splash so returning users skip Step 2 automatically
+        if (!localProfile.onboardingCompleted || !localProfile.athleteName.trim()) {
+          await restoreAllFromCloud();
+          if (mounted) await reloadAll();
+        }
+        if (mounted) setAuthLoading(false);
+
+        const ping = await verifyConnectivity();
+        if (!mounted) return;
+        if (!ping.reachable) {
+          setSyncStatus('OFFLINE (LOCAL)');
+          setSyncMessage(ping.message);
+        } else {
+          await triggerSync();
+        }
       } else {
-        setSyncStatus('ONLINE');
+        if (!hasOAuthCallbackParams && mounted) {
+          setAuthLoading(false);
+        }
+        const ping = await verifyConnectivity();
+        if (!mounted) return;
+        setSyncStatus(ping.reachable ? 'ONLINE' : 'OFFLINE (LOCAL)');
         setSyncMessage(ping.message);
       }
     });
@@ -367,27 +416,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextUser = session?.user ?? null;
       setAuthUser(nextUser);
 
-      if (nextUser && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+      if (nextUser && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED')) {
+        oauthResolved = true;
+        cleanOAuthUrlIfNeeded();
         if (event === 'SIGNED_IN') {
+          setAuthLoading(true);
           const restored = await restoreAllFromCloud();
           if (mounted) {
             await reloadAll();
+            setAuthLoading(false);
             if (restored.ok && restored.count > 0) {
               showToast(`Signed in · restored ${restored.count} records`);
             }
           }
+        } else if (mounted) {
+          setAuthLoading(false);
         }
         if (mounted) {
           await triggerSync();
         }
       } else if (event === 'SIGNED_OUT') {
+        oauthResolved = true;
+        setAuthLoading(false);
         setSyncStatus(navigator.onLine ? 'ONLINE' : 'OFFLINE (LOCAL)');
         setSyncMessage('Signed out — local storage active');
+      } else if (event === 'INITIAL_SESSION' && !nextUser && !hasOAuthCallbackParams) {
+        setAuthLoading(false);
       }
     });
 
     return () => {
       mounted = false;
+      if (oauthTimeout) clearTimeout(oauthTimeout);
       authSub.subscription.unsubscribe();
     };
   }, [reloadAll, showToast, triggerSync]);
@@ -562,6 +622,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveWorkout(null);
     setSecondaryView(null);
     setActiveTabState('home');
+    setGuestMode(false);
     await reloadAll();
     showToast('App data reset cleanly');
   }, [reloadAll, showToast]);
@@ -1221,7 +1282,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     focusMode,
     setFocusMode,
     authUser,
+    authLoading,
     authBusy,
+    guestMode,
+    setGuestMode,
     handleSignInWithGoogle,
     handleSignOut,
     isStandalonePWA,
