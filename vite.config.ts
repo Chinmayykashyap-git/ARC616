@@ -8,7 +8,15 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon-192.svg', 'icons/icon-512.svg', 'icons/apple-touch-icon.svg'],
+      includeAssets: [
+        'icon.svg',
+        'favicon.ico',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'maskable-icon-512x512.png',
+        'icons/icon-192.svg',
+      ],
       manifest: {
         name: 'ARC 616 — Training & Physique Telemetry',
         short_name: 'ARC 616',
@@ -22,16 +30,22 @@ export default defineConfig({
         categories: ['fitness', 'health', 'sports', 'lifestyle'],
         icons: [
           {
-            src: '/ARC616/icons/icon-192.svg',
+            src: '/ARC616/pwa-192x192.png',
             sizes: '192x192',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
+            type: 'image/png',
+            purpose: 'any',
           },
           {
-            src: '/ARC616/icons/icon-512.svg',
+            src: '/ARC616/pwa-512x512.png',
             sizes: '512x512',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/ARC616/maskable-icon-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },
