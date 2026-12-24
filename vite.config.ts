@@ -18,9 +18,9 @@ export default defineConfig({
         'icons/icon-192.svg',
       ],
       manifest: {
-        name: 'ARC 616 — Training & Physique Telemetry',
+        name: 'ARC 616',
         short_name: 'ARC 616',
-        description: 'Offline-first 8-day microcycle training, daily check-ins, and physique telemetry.',
+        description: 'Calm Biometric Luxury',
         theme_color: '#0B0D0F',
         background_color: '#0B0D0F',
         display: 'standalone',

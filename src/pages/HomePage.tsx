@@ -286,7 +286,7 @@ export const HomePage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Balanced Dead-Center Home Header: Hamburger (Left) | ΛRC 616 (True Center) | Profile Avatar (Right) */}
-      <header className="relative flex items-center justify-between px-1 pt-2 pb-1">
+      <header className="relative flex items-center justify-between -mx-4 px-5 pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-3">
         {/* Left: 3-line menu */}
         <button
           type="button"
@@ -725,7 +725,7 @@ export const HomePage: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-safe space-y-4 view-transition"
+            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4 view-transition"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

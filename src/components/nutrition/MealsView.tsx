@@ -303,7 +303,7 @@ export const MealsView: React.FC = () => {
     : meals.length + 1;
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
       {/* Top Summary Card */}
       <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">

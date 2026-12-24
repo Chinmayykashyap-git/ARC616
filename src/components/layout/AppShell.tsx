@@ -71,10 +71,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [activeTab, secondaryView]);
 
   return (
-    <div className="min-h-dvh w-full bg-[#0B0D0F] text-white">
+    <div className="min-h-[100dvh] w-full bg-[#0B0D0F] text-white">
       {!hideChrome && !isHomeRoot && (
-        <header className="sticky top-0 z-30 bg-[#0B0D0F] border-b border-[#1E2328] pt-safe">
-          <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+        <header className="sticky top-0 z-30 bg-[#0B0D0F] border-b border-[#1E2328] pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-2.5">
+          <div className="max-w-3xl mx-auto px-4 min-h-[42px] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               {secondaryView ? (
                 <>
@@ -125,7 +125,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <main
         key={`${activeTab}-${secondaryView || 'main'}`}
         className={`w-full max-w-3xl mx-auto px-4 ${
-          hideChrome ? 'pt-safe pb-24' : isHomeRoot ? 'pt-safe pb-28' : 'pt-3.5 pb-28'
+          hideChrome
+            ? 'pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-[calc(88px+env(safe-area-inset-bottom,0px))]'
+            : isHomeRoot
+            ? 'pb-[calc(88px+env(safe-area-inset-bottom,0px))]'
+            : 'pt-3.5 pb-[calc(88px+env(safe-area-inset-bottom,0px))]'
         } view-transition`}
       >
         {children}
@@ -146,9 +150,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {!hideChrome && (
         <nav
           aria-label="Primary Navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 bg-[#0F1215] border-t border-[#1E2328] pb-safe"
+          className="fixed bottom-0 inset-x-0 z-40 bg-[#0B0D0F]/95 backdrop-blur-md border-t border-[#1E2328] pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+8px)]"
         >
-          <div className="max-w-3xl mx-auto grid grid-cols-5 items-center h-[64px] px-2">
+          <div className="max-w-3xl mx-auto grid grid-cols-5 items-center h-[56px] px-2">
             <button
               onClick={() => setActiveTab('home')}
               data-testid="nav-home"

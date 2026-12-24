@@ -95,7 +95,7 @@ export const MoreDrawer: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-[#14181B] border-t border-[#1E2328] p-5 pb-safe space-y-3"
+        className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-[#14181B] border-t border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-3"
         role="dialog"
         aria-label="More Modules"
       >
