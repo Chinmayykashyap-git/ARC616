@@ -246,18 +246,20 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Balanced 3-Slot Home Header: Hamburger (Left) | ΛRC 616 (Center) | Profile Avatar + Sync Dot (Right) */}
-      <div className="grid grid-cols-[44px_1fr_44px] items-center px-1 pt-2 pb-1">
+      {/* Balanced Dead-Center Home Header: Hamburger (Left) | ΛRC 616 (True Center) | Profile Avatar (Right) */}
+      <header className="relative flex items-center justify-between px-1 pt-2 pb-1">
+        {/* Left: 3-line menu */}
         <button
           type="button"
           onClick={() => setMoreOpen(true)}
           aria-label="Open menu"
           data-testid="home-menu-btn"
-          className="w-11 h-11 -ml-1 flex items-center justify-start text-white/90 active:scale-95 transition-transform"
+          className="w-10 h-10 flex items-center justify-start text-white/90 active:scale-95 transition-transform"
         >
           <Menu className="w-6 h-6" strokeWidth={1.75} />
         </button>
 
+        {/* Center: True dead-center ΛRC 616 wordmark */}
         <button
           type="button"
           onClick={() => {
@@ -266,17 +268,18 @@ export const HomePage: React.FC = () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           aria-label="ARC 616 Home"
-          className="justify-self-center flex items-center justify-center py-1 active:scale-95 transition-transform"
+          className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center active:scale-95 transition-transform"
         >
           <ArcLogo height={22} />
         </button>
 
+        {/* Right: Profile avatar + subtle sync dot */}
         <button
           type="button"
           onClick={() => setSecondaryView('profile')}
           data-testid="home-profile-avatar"
-          aria-label="Open Profile"
-          className="relative justify-self-end w-9 h-9 rounded-full active:scale-95 transition-transform"
+          aria-label="Profile"
+          className="relative w-9 h-9 rounded-full active:scale-95 transition-transform"
         >
           <div className="w-9 h-9 rounded-full bg-[#14181B] border border-[#1E2328] flex items-center justify-center overflow-hidden">
             {profile.avatarDataUrl ? (
@@ -296,7 +299,7 @@ export const HomePage: React.FC = () => {
             />
           )}
         </button>
-      </div>
+      </header>
 
       {/* Quiet Momentum Whisper */}
       {missedYesterday && (
