@@ -14,6 +14,7 @@ import { RecoveryPage } from './pages/RecoveryPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { PlatesPage } from './pages/PlatesPage';
 import { MealsView } from './components/nutrition/MealsView';
+import { ArcLogo } from './components/common/ArcLogo';
 
 const ViewRouter: React.FC = () => {
   const {
@@ -29,9 +30,9 @@ const ViewRouter: React.FC = () => {
 
   if (!ready) {
     return (
-      <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center p-6 text-center space-y-2">
-        <div className="text-xl font-bold tracking-tight text-white">ARC 616</div>
-        <div className="text-xs text-titanium">Loading local vault…</div>
+      <div className="min-h-screen bg-[#0B0D0F] flex flex-col items-center justify-center p-6 text-center space-y-2.5">
+        <ArcLogo height={24} />
+        <div className="text-xs text-[#838D96]">Loading local vault…</div>
       </div>
     );
   }

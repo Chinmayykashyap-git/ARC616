@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { ArcLogo } from '../common/ArcLogo';
 import { SecondaryView } from '../../types';
 import { toDisplayWeight } from '../../services/calculations';
 
@@ -99,7 +100,9 @@ export const MoreDrawer: React.FC = () => {
         aria-label="More Modules"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">More</h2>
+          <div className="flex items-center gap-2.5">
+            <ArcLogo height={18} />
+          </div>
           <button
             onClick={() => setMoreOpen(false)}
             className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96]"

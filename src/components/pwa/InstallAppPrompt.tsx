@@ -1,6 +1,7 @@
 import React from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { ArcLogo } from '../common/ArcLogo';
 
 export const INSTALL_DISMISSED_KEY = 'arc616_install_prompt_dismissed';
 
@@ -65,8 +66,8 @@ export const InstallAppPrompt: React.FC = () => {
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-xs text-titanium">ARC 616</div>
-            <h3 className="text-lg font-semibold text-white">Add to Home Screen</h3>
+            <ArcLogo height={14} className="text-[#838D96]" />
+            <h3 className="text-lg font-semibold text-white mt-1">Add to Home Screen</h3>
           </div>
           <button
             type="button"

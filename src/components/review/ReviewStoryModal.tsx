@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { ArcLogo } from '../common/ArcLogo';
 import {
   buildMonthlyReview,
   buildWeeklyReview,
@@ -708,8 +709,11 @@ export const ReviewStoryModal: React.FC<Props> = ({
 
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[10px] font-semibold tracking-[0.22em] uppercase text-[#838D96]">
-              ARC 616 · {type === 'weekly' ? 'WEEKLY REVIEW' : 'MONTHLY REVIEW'}
+            <div className="flex items-center gap-2">
+              <ArcLogo height={13} className="text-[#838D96]" />
+              <span className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#838D96]">
+                · {type === 'weekly' ? 'WEEKLY REVIEW' : 'MONTHLY REVIEW'}
+              </span>
             </div>
             <div className="text-xs text-[#838D96] tabular-nums mt-0.5">
               {slideIdx + 1} / {totalSlides}

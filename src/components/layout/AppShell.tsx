@@ -6,14 +6,14 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
-  Dumbbell,
   Home,
   Loader2,
   Menu,
   Orbit,
-  Plus,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { ArcLogo } from '../common/ArcLogo';
 import { MoreDrawer } from './MoreDrawer';
 import { StickyRestTimer } from './StickyRestTimer';
 
@@ -76,18 +76,32 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <header className="sticky top-0 z-30 bg-[#0B0D0F] border-b border-[#1E2328] pt-safe">
           <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              {secondaryView && (
+              {secondaryView ? (
+                <>
+                  <button
+                    onClick={() => setSecondaryView(null)}
+                    className="w-9 h-9 -ml-1 rounded-full bg-[#1E2328] flex items-center justify-center text-white active:scale-95 transition-transform"
+                    aria-label="Back"
+                  >
+                    <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                  <div className="text-sm font-semibold text-white truncate">
+                    {SECONDARY_TITLES[secondaryView]}
+                  </div>
+                </>
+              ) : (
                 <button
-                  onClick={() => setSecondaryView(null)}
-                  className="w-9 h-9 -ml-1 rounded-full bg-[#1E2328] flex items-center justify-center text-white active:scale-[0.98] transition-transform duration-100 ease-out"
-                  aria-label="Back"
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('home');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  aria-label="ARC 616 Home"
+                  className="flex items-center py-1 active:scale-95 transition-transform"
                 >
-                  <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                  <ArcLogo height={18} />
                 </button>
               )}
-              <div className="text-sm font-semibold text-white truncate">
-                {secondaryView ? SECONDARY_TITLES[secondaryView] : 'ARC 616'}
-              </div>
             </div>
 
             <button
@@ -157,22 +171,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <span className="text-[10px] font-medium leading-none">Analytics</span>
             </button>
 
-            <div className="flex flex-col items-center justify-center -mt-3">
+            <div className="flex flex-col items-center justify-center -mt-5">
               <button
                 onClick={() => setActiveTab('train')}
                 data-testid="nav-train"
                 aria-label={activeWorkout ? 'Resume Active Workout' : 'Train'}
-                className={`relative w-12 h-12 rounded-full flex items-center justify-center border-4 border-[#0F1215] active:scale-[0.98] transition-transform duration-100 ease-out ${
-                  isNavActive('train') || activeWorkout
-                    ? 'bg-[#9CC8BA] text-[#0B0D0F]'
-                    : 'bg-[#1E2328] text-[#9CC8BA]'
-                }`}
+                className="relative w-14 h-14 rounded-full bg-[#9CC8BA] border-4 border-[#0B0D0F] flex items-center justify-center active:scale-95 transition-transform duration-150"
               >
-                {activeWorkout ? (
-                  <Dumbbell className="w-5 h-5" strokeWidth={1.9} />
-                ) : (
-                  <Plus className="w-5 h-5" strokeWidth={2.2} />
-                )}
+                <Zap className="w-6 h-6 text-[#0B0D0F] stroke-[2] fill-none" />
               </button>
               <span
                 className={`text-[10px] font-medium mt-0.5 leading-none ${

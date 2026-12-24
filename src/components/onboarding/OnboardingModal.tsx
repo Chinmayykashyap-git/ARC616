@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, Check, Upload, User } from 'lucide-react';
+import { ArcLogo } from '../common/ArcLogo';
 import { buildProfileFromOnboarding, deriveInitials } from '../../data/seedProfile';
 import { ActivityLevel, UserProfile } from '../../types';
 import {
@@ -194,7 +195,7 @@ export const OnboardingModal: React.FC<Props> = ({
         {/* Clean Brand Header (Plain Crisp Text) */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-base font-bold tracking-tight text-white">ARC 616</span>
+            <ArcLogo height={20} />
             <span className="text-xs font-medium text-titanium tabular-nums">Step {step} of 4</span>
           </div>
 

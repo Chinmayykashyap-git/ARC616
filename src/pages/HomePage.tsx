@@ -2,12 +2,11 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ChevronRight,
-  Cloud,
-  CloudOff,
   Dumbbell,
   Flame,
   Footprints,
   HeartPulse,
+  Menu,
   Moon,
   Play,
   Scale,
@@ -17,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ArcLogo } from '../components/common/ArcLogo';
 import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleCard';
 import { DailyCheckInCard } from '../components/home/DailyCheckInCard';
 import { ProofLedger } from '../components/home/ProofLedger';
@@ -33,10 +33,8 @@ import {
   getAutoAdjustedCalorieTarget,
   getBodyProfile,
   getTargetMusclesForDay,
-  getTimeAwareGreeting,
   toDisplayWeight,
 } from '../services/calculations';
-import { deriveInitials } from '../data/seedProfile';
 
 export const HomePage: React.FC = () => {
   const {
@@ -53,12 +51,11 @@ export const HomePage: React.FC = () => {
     activeWorkout,
     authUser,
     syncStatus,
-    syncQueue,
-    triggerSync,
     startWorkoutForDay,
     startLightToneWorkout,
     setActiveTab,
     setSecondaryView,
+    setMoreOpen,
     updateProfile,
     upsertDailyCheckIn,
   } = useApp();
@@ -122,10 +119,9 @@ export const HomePage: React.FC = () => {
 
   const unit = profile.defaultUnit || 'kg';
   const fullName = (profile.athleteName || 'Athlete').trim();
-  const firstName = fullName.split(/\s+/)[0];
-  const initials = deriveInitials(fullName);
-  const greeting = useMemo(() => getTimeAwareGreeting(firstName), [firstName]);
   const missedYesterday = useMemo(() => didMissYesterday(workouts, bodyMetrics), [bodyMetrics, workouts]);
+  const showSyncedDot =
+    syncStatus === 'SYNCED' || (Boolean(authUser) && syncStatus === 'ONLINE') || syncStatus === 'ONLINE';
 
   const todayRoutine = useMemo(
     () => routines.find((r) => r.dayNumber === profile.currentCycleDay) || routines[0],
@@ -213,7 +209,6 @@ export const HomePage: React.FC = () => {
   };
 
   const plateau = detectWeightPlateau(bodyMetrics);
-  const unsyncedCount = authUser ? syncQueue.length : 0;
 
   const scrollToCheckIn = (field: 'weight' | 'steps' | 'calories') => {
     setCheckInFocus(field);
@@ -225,59 +220,62 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Top Bar: Avatar + 2-Line Greeting (Left), Tracked ARC 616 (Center), Minimal Sync (Right) */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pt-1">
+      {/* Balanced 3-Slot Home Header: Hamburger (Left) | ΛRC 616 (Center) | Profile Avatar + Sync Dot (Right) */}
+      <div className="grid grid-cols-[44px_1fr_44px] items-center px-1 pt-2 pb-1">
+        <button
+          type="button"
+          onClick={() => setMoreOpen(true)}
+          aria-label="Open menu"
+          data-testid="home-menu-btn"
+          className="w-11 h-11 -ml-1 flex items-center justify-start text-white/90 active:scale-95 transition-transform"
+        >
+          <Menu className="w-6 h-6" strokeWidth={1.75} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSecondaryView(null);
+            setActiveTab('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          aria-label="ARC 616 Home"
+          className="justify-self-center flex items-center justify-center py-1 active:scale-95 transition-transform"
+        >
+          <ArcLogo height={22} />
+        </button>
+
         <button
           type="button"
           onClick={() => setSecondaryView('profile')}
-          className="flex items-center gap-2.5 min-w-0 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          data-testid="home-profile-avatar"
+          aria-label="Open Profile"
+          className="relative justify-self-end w-9 h-9 rounded-full active:scale-95 transition-transform"
         >
-          <div className="w-9 h-9 rounded-full bg-[#1E2328] border border-white/[0.06] flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-9 h-9 rounded-full bg-[#14181B] border border-[#1E2328] flex items-center justify-center overflow-hidden">
             {profile.avatarDataUrl ? (
-              <img src={profile.avatarDataUrl} alt={fullName} className="w-full h-full object-cover" />
-            ) : initials ? (
-              <span className="text-xs font-semibold text-white">{initials}</span>
+              <img
+                src={profile.avatarDataUrl}
+                alt={fullName}
+                className="w-full h-full object-cover"
+              />
             ) : (
               <User className="w-4 h-4 text-[#838D96]" strokeWidth={1.75} />
             )}
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] text-[#838D96] leading-tight truncate">{greeting.headline}</div>
-            <div className="text-sm font-semibold text-white truncate leading-snug">{firstName}</div>
-          </div>
+          {showSyncedDot && (
+            <span
+              aria-label="Synced"
+              className="absolute bottom-0 right-0 w-1.5 h-1.5 rounded-full bg-[#9CC8BA] ring-2 ring-[#0B0D0F]"
+            />
+          )}
         </button>
-
-        <div className="text-[11px] font-semibold tracking-[0.22em] text-[#838D96] uppercase text-center">
-          ARC 616
-        </div>
-
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => (authUser ? triggerSync() : setSecondaryView('profile'))}
-            data-testid="sync-pill"
-            aria-label={authUser ? `Account sync status: ${syncStatus}` : 'Open Profile to sign in with Google'}
-            className="relative w-9 h-9 rounded-full bg-[#14181B] border border-[#1E2328] flex items-center justify-center text-[#838D96] active:scale-[0.98] transition-transform duration-100 ease-out"
-          >
-            {!authUser || syncStatus === 'OFFLINE (LOCAL)' ? (
-              <CloudOff className="w-4 h-4 text-[#838D96]" strokeWidth={1.75} />
-            ) : (
-              <Cloud className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
-            )}
-            {unsyncedCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#9CC8BA] text-[#0B0D0F] text-[9px] font-bold flex items-center justify-center tabular-nums">
-                {unsyncedCount}
-              </span>
-            )}
-          </button>
-        </div>
       </div>
 
       {/* Quiet Momentum Whisper */}
       {missedYesterday && (
-        <div className="flex items-center justify-between text-xs text-[#838D96] -mt-2 px-0.5">
-          <span>{greeting.whisper}</span>
-          <span className="text-[#9CC8BA] font-medium shrink-0">Never miss twice.</span>
+        <div className="flex items-center justify-end text-xs text-[#9CC8BA] -mt-2 px-1">
+          <span className="font-medium">Never miss twice.</span>
         </div>
       )}
 
