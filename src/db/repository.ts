@@ -12,6 +12,8 @@ import {
   SyncQueueItem,
   SyncTableName,
   UserProfile,
+  VitalEntry,
+  VitalProfile,
   WorkoutSession,
   WorkoutSet,
 } from '../types';
@@ -31,6 +33,8 @@ export interface HydratedState {
   bodyMetrics: BodyMetric[];
   progressPhotos: ProgressPhoto[];
   recoveryLog: RecoveryEntry[];
+  vitalProfiles: VitalProfile[];
+  vitalEntries: VitalEntry[];
   syncLog: SyncLogEntry[];
   syncQueue: SyncQueueItem[];
   syncConflicts: SyncConflict[];
@@ -97,6 +101,8 @@ export async function loadAllLocalData(): Promise<HydratedState> {
     bodyMetrics,
     progressPhotos,
     recoveryLog,
+    vitalProfiles,
+    vitalEntries,
     syncLog,
     syncQueue,
     syncConflicts,
@@ -111,6 +117,8 @@ export async function loadAllLocalData(): Promise<HydratedState> {
     db.getAll('BODY_METRICS'),
     db.getAll('PROGRESS_PHOTOS'),
     db.getAll('RECOVERY_LOG'),
+    db.getAll('VITAL_PROFILES'),
+    db.getAll('VITAL_ENTRIES'),
     db.getAll('SYNC_LOG'),
     db.getAll('sync_queue'),
     db.getAll('sync_conflicts'),
@@ -141,6 +149,16 @@ export async function loadAllLocalData(): Promise<HydratedState> {
     recoveryLog: recoveryLog
       .filter((r) => !r.deleted)
       .sort((a, b) => a.date.localeCompare(b.date)),
+    vitalProfiles: vitalProfiles
+      .filter((vp) => !vp.deleted)
+      .sort((a, b) => {
+        if (a.isSelf && !b.isSelf) return -1;
+        if (!a.isSelf && b.isSelf) return 1;
+        return a.createdAt.localeCompare(b.createdAt);
+      }),
+    vitalEntries: vitalEntries
+      .filter((ve) => !ve.deleted)
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)),
     syncLog: syncLog.sort((a, b) => b.syncedAt.localeCompare(a.syncedAt)).slice(0, 40),
     syncQueue,
     syncConflicts,
@@ -188,6 +206,8 @@ export async function resetAllAppData(): Promise<void> {
     'BODY_METRICS',
     'PROGRESS_PHOTOS',
     'RECOVERY_LOG',
+    'VITAL_PROFILES',
+    'VITAL_ENTRIES',
     'SYNC_LOG',
     'sync_queue',
     'sync_conflicts',
@@ -519,6 +539,93 @@ export async function deleteProgressPhoto(id: string): Promise<void> {
   await enqueueSync('PROGRESS_PHOTOS', tombstone, 'delete');
 }
 
+export async function saveVitalProfile(
+  profile: Omit<VitalProfile, 'id' | 'version' | 'updatedAt' | 'createdAt'> & {
+    id?: string;
+    version?: number;
+    createdAt?: string;
+  }
+): Promise<VitalProfile> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const existing = profile.id ? await db.get('VITAL_PROFILES', profile.id) : undefined;
+  const record: VitalProfile = {
+    id: existing?.id || profile.id || generateUUID(),
+    version: (existing?.version || profile.version || 0) + 1,
+    updatedAt: now,
+    deleted: false,
+    name: profile.name.trim() || 'Person',
+    age: Math.max(1, Math.round(profile.age || 30)),
+    weightKg: Math.max(1, Math.round((profile.weightKg || 70) * 10) / 10),
+    gender: profile.gender,
+    isSelf: profile.isSelf ?? existing?.isSelf,
+    createdAt: existing?.createdAt || profile.createdAt || now,
+  };
+  await db.put('VITAL_PROFILES', record);
+  await enqueueSync('VITAL_PROFILES', record, 'upsert');
+  return record;
+}
+
+export async function deleteVitalProfile(id: string): Promise<void> {
+  const db = await getDB();
+  const existing = await db.get('VITAL_PROFILES', id);
+  if (!existing) return;
+  const now = new Date().toISOString();
+  const tombstone: VitalProfile = {
+    ...existing,
+    deleted: true,
+    version: (existing.version || 0) + 1,
+    updatedAt: now,
+  };
+  await db.put('VITAL_PROFILES', tombstone);
+  await enqueueSync('VITAL_PROFILES', tombstone, 'delete');
+
+  const entries = await db.getAllFromIndex('VITAL_ENTRIES', 'by-profile', id);
+  for (const e of entries) {
+    if (e.deleted) continue;
+    const t: VitalEntry = {
+      ...e,
+      deleted: true,
+      version: (e.version || 0) + 1,
+      updatedAt: now,
+    };
+    await db.put('VITAL_ENTRIES', t);
+    await enqueueSync('VITAL_ENTRIES', t, 'delete');
+  }
+}
+
+export async function saveVitalEntry(
+  entry: Omit<VitalEntry, 'id' | 'version' | 'updatedAt'> & { id?: string; version?: number }
+): Promise<VitalEntry> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const existing = entry.id ? await db.get('VITAL_ENTRIES', entry.id) : undefined;
+  const record: VitalEntry = {
+    ...entry,
+    id: existing?.id || entry.id || generateUUID(),
+    version: (existing?.version || entry.version || 0) + 1,
+    updatedAt: now,
+    deleted: false,
+  };
+  await db.put('VITAL_ENTRIES', record);
+  await enqueueSync('VITAL_ENTRIES', record, 'upsert');
+  return record;
+}
+
+export async function deleteVitalEntry(id: string): Promise<void> {
+  const db = await getDB();
+  const existing = await db.get('VITAL_ENTRIES', id);
+  if (!existing) return;
+  const tombstone: VitalEntry = {
+    ...existing,
+    deleted: true,
+    version: (existing.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('VITAL_ENTRIES', tombstone);
+  await enqueueSync('VITAL_ENTRIES', tombstone, 'delete');
+}
+
 export async function appendSyncLog(entry: Omit<SyncLogEntry, 'id' | 'version' | 'updatedAt'>): Promise<SyncLogEntry> {
   const db = await getDB();
   const now = new Date().toISOString();
@@ -548,6 +655,8 @@ export async function getAllTablesForExport() {
       BODY_METRICS: await db.getAll('BODY_METRICS'),
       PROGRESS_PHOTOS: await db.getAll('PROGRESS_PHOTOS'),
       RECOVERY_LOG: await db.getAll('RECOVERY_LOG'),
+      VITAL_PROFILES: await db.getAll('VITAL_PROFILES'),
+      VITAL_ENTRIES: await db.getAll('VITAL_ENTRIES'),
       SYNC_LOG: await db.getAll('SYNC_LOG'),
     },
   };
@@ -568,6 +677,8 @@ export async function restoreFromTableBundle(
     'BODY_METRICS',
     'PROGRESS_PHOTOS',
     'RECOVERY_LOG',
+    'VITAL_PROFILES',
+    'VITAL_ENTRIES',
     'SYNC_LOG',
   ];
 

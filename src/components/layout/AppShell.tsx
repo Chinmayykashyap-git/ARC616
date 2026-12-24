@@ -19,6 +19,7 @@ import { StickyRestTimer } from './StickyRestTimer';
 
 const SECONDARY_TITLES: Record<string, string> = {
   meals: 'Meals',
+  vitals: 'Vitals',
   anatomy: 'Anatomy Map',
   armoury: 'Exercise Armoury',
   recovery: 'Recovery & Readiness',

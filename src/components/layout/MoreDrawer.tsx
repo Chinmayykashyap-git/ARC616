@@ -3,6 +3,7 @@ import {
   Activity,
   ChevronRight,
   Disc,
+  Droplets,
   HeartPulse,
   Shield,
   UserCheck,
@@ -15,7 +16,7 @@ import { SecondaryView } from '../../types';
 import { toDisplayWeight } from '../../services/calculations';
 
 export const MoreDrawer: React.FC = () => {
-  const { moreOpen, setMoreOpen, setSecondaryView, profile, bodyMetrics, latestWeightKg } = useApp();
+  const { moreOpen, setMoreOpen, setSecondaryView, profile, bodyMetrics, vitalEntries, latestWeightKg } = useApp();
 
   if (!moreOpen) return null;
 
@@ -39,6 +40,11 @@ export const MoreDrawer: React.FC = () => {
       ? `${todayMeals.length} ${todayMeals.length === 1 ? 'meal' : 'meals'} · ${todayMealCalories} kcal`
       : 'Log meals, calories & macros';
 
+  const vitalsSubtitle =
+    vitalEntries.length > 0
+      ? `${vitalEntries.length} ${vitalEntries.length === 1 ? 'reading' : 'readings'} · Weekly sugar & BP`
+      : 'Weekly sugar & BP tracker';
+
   const openModule = (view: SecondaryView) => {
     setMoreOpen(false);
     setSecondaryView(view);
@@ -55,6 +61,12 @@ export const MoreDrawer: React.FC = () => {
       title: 'Meals',
       subtitle: mealsSubtitle,
       icon: <Utensils className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />,
+    },
+    {
+      view: 'vitals',
+      title: 'Vitals',
+      subtitle: vitalsSubtitle,
+      icon: <Droplets className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />,
     },
     {
       view: 'anatomy',

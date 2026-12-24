@@ -11,6 +11,8 @@ import {
   SyncLogEntry,
   SyncQueueItem,
   UserProfile,
+  VitalEntry,
+  VitalProfile,
   WorkoutSession,
   WorkoutSet,
 } from '../types';
@@ -63,6 +65,15 @@ export interface Arc616DB extends DBSchema {
     key: string;
     value: SyncLogEntry;
   };
+  VITAL_PROFILES: {
+    key: string;
+    value: VitalProfile;
+  };
+  VITAL_ENTRIES: {
+    key: string;
+    value: VitalEntry;
+    indexes: { 'by-profile': string; 'by-recorded': string };
+  };
   sync_queue: {
     key: string;
     value: SyncQueueItem;
@@ -83,7 +94,7 @@ export interface Arc616DB extends DBSchema {
 }
 
 const DB_NAME = 'arc616-command-centre-v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<Arc616DB>> | null = null;
 
@@ -129,6 +140,14 @@ export function getDB(): Promise<IDBPDatabase<Arc616DB>> {
         }
         if (!db.objectStoreNames.contains('SYNC_LOG')) {
           db.createObjectStore('SYNC_LOG', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('VITAL_PROFILES')) {
+          db.createObjectStore('VITAL_PROFILES', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('VITAL_ENTRIES')) {
+          const store = db.createObjectStore('VITAL_ENTRIES', { keyPath: 'id' });
+          store.createIndex('by-profile', 'profileId');
+          store.createIndex('by-recorded', 'recordedAt');
         }
         if (!db.objectStoreNames.contains('sync_queue')) {
           const store = db.createObjectStore('sync_queue', { keyPath: 'queueId' });

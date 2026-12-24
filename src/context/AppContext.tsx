@@ -17,6 +17,8 @@ import {
   SyncQueueItem,
   SyncStatus,
   UserProfile,
+  VitalEntry,
+  VitalProfile,
   WorkoutSession,
   WorkoutSet,
 } from '../types';
@@ -25,6 +27,8 @@ import {
   completeOnboardingProfile,
   deleteBodyMetric,
   deleteProgressPhoto,
+  deleteVitalEntry,
+  deleteVitalProfile,
   deleteWorkoutSession,
   loadAllLocalData,
   persistActiveWorkout,
@@ -35,6 +39,8 @@ import {
   saveProgressPhoto,
   saveRecoveryEntry,
   saveRoutineDay,
+  saveVitalEntry,
+  saveVitalProfile,
   upsertDailyBodyMetric,
 } from '../db/repository';
 import { generateUUID, getDB } from '../db/database';
@@ -90,6 +96,8 @@ interface AppContextValue {
   bodyMetrics: BodyMetric[];
   progressPhotos: ProgressPhoto[];
   recoveryLog: RecoveryEntry[];
+  vitalProfiles: VitalProfile[];
+  vitalEntries: VitalEntry[];
   syncLog: SyncLogEntry[];
   syncQueue: SyncQueueItem[];
   syncConflicts: SyncConflict[];
@@ -172,6 +180,15 @@ interface AppContextValue {
   logRecovery: (entry: Omit<RecoveryEntry, 'id' | 'version' | 'updatedAt'> & { id?: string }) => Promise<void>;
   addProgressPhoto: (photo: Omit<ProgressPhoto, 'id' | 'version' | 'updatedAt'>) => Promise<void>;
   removeProgressPhoto: (id: string) => Promise<void>;
+  upsertVitalProfile: (
+    vitalProfile: Omit<VitalProfile, 'id' | 'version' | 'updatedAt' | 'createdAt'> & {
+      id?: string;
+      createdAt?: string;
+    }
+  ) => Promise<VitalProfile>;
+  removeVitalProfile: (id: string) => Promise<void>;
+  addVitalEntry: (entry: Omit<VitalEntry, 'id' | 'version' | 'updatedAt'>) => Promise<VitalEntry>;
+  removeVitalEntry: (id: string) => Promise<void>;
   reloadAll: () => Promise<void>;
 
   toast: string | null;
@@ -223,6 +240,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetric[]>([]);
   const [progressPhotos, setProgressPhotos] = useState<ProgressPhoto[]>([]);
   const [recoveryLog, setRecoveryLog] = useState<RecoveryEntry[]>([]);
+  const [vitalProfiles, setVitalProfiles] = useState<VitalProfile[]>([]);
+  const [vitalEntries, setVitalEntries] = useState<VitalEntry[]>([]);
   const [syncLog, setSyncLog] = useState<SyncLogEntry[]>([]);
   const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>([]);
   const [syncConflicts, setSyncConflicts] = useState<SyncConflict[]>([]);
@@ -281,6 +300,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBodyMetrics(data.bodyMetrics);
     setProgressPhotos(data.progressPhotos);
     setRecoveryLog(data.recoveryLog);
+    setVitalProfiles(data.vitalProfiles);
+    setVitalEntries(data.vitalEntries);
     setSyncLog(data.syncLog);
     setSyncQueue(data.syncQueue);
     setSyncConflicts(data.syncConflicts);
@@ -1057,6 +1078,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [reloadAll, showToast]
   );
 
+  const upsertVitalProfile = useCallback(
+    async (
+      vitalProfile: Omit<VitalProfile, 'id' | 'version' | 'updatedAt' | 'createdAt'> & {
+        id?: string;
+        createdAt?: string;
+      }
+    ) => {
+      const saved = await saveVitalProfile(vitalProfile);
+      await reloadAll();
+      registerBackgroundSyncIfSupported();
+      triggerSync();
+      return saved;
+    },
+    [reloadAll, triggerSync]
+  );
+
+  const removeVitalProfile = useCallback(
+    async (id: string) => {
+      await deleteVitalProfile(id);
+      await reloadAll();
+      showToast('Vitals profile removed');
+      triggerSync();
+    },
+    [reloadAll, showToast, triggerSync]
+  );
+
+  const addVitalEntry = useCallback(
+    async (entry: Omit<VitalEntry, 'id' | 'version' | 'updatedAt'>) => {
+      const saved = await saveVitalEntry(entry);
+      await reloadAll();
+      registerBackgroundSyncIfSupported();
+      showToast('Vitals reading saved');
+      triggerSync();
+      return saved;
+    },
+    [reloadAll, showToast, triggerSync]
+  );
+
+  const removeVitalEntry = useCallback(
+    async (id: string) => {
+      await deleteVitalEntry(id);
+      await reloadAll();
+      showToast('Reading removed');
+      triggerSync();
+    },
+    [reloadAll, showToast, triggerSync]
+  );
+
   const handleResolveConflict = useCallback(
     async (conflict: SyncConflict, choice: 'keep_local' | 'keep_remote') => {
       await resolveConflict(conflict, choice);
@@ -1135,6 +1204,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     bodyMetrics,
     progressPhotos,
     recoveryLog,
+    vitalProfiles,
+    vitalEntries,
     syncLog,
     syncQueue,
     syncConflicts,
@@ -1195,6 +1266,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logRecovery,
     addProgressPhoto,
     removeProgressPhoto,
+    upsertVitalProfile,
+    removeVitalProfile,
+    addVitalEntry,
+    removeVitalEntry,
     reloadAll: async () => {
       await reloadAll();
     },

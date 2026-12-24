@@ -35,7 +35,9 @@ export type SyncTableName =
   | 'BODY_METRICS'
   | 'PROGRESS_PHOTOS'
   | 'RECOVERY_LOG'
-  | 'SYNC_LOG';
+  | 'SYNC_LOG'
+  | 'VITAL_PROFILES'
+  | 'VITAL_ENTRIES';
 
 export interface SyncEntity {
   id: string;
@@ -336,11 +338,37 @@ export type SyncStatus = 'ONLINE' | 'OFFLINE (LOCAL)' | 'SYNCING' | 'SYNCED' | '
 
 export type NavTab = 'home' | 'train' | 'arc616' | 'analytics' | 'more';
 
+export interface VitalProfile extends SyncEntity {
+  name: string;         // e.g. "Me", "Dad", "Mom"
+  age: number;
+  weightKg: number;
+  gender: 'male' | 'female' | 'other';
+  isSelf?: boolean;     // "Me" reads defaults from main profile once on creation, never mutating it back
+  createdAt: string;
+}
+
+export type SugarReadingType = 'fasting' | 'pp_2hr' | 'pp_1hr' | 'random';
+export type SweetsFrequency = 'none' | '1-2' | '3-4' | 'daily';
+
+export interface VitalEntry extends SyncEntity {
+  profileId: string;
+  recordedAt: string;   // ISO timestamp
+  sugarMgDl?: number;
+  sugarType?: SugarReadingType;
+  systolic?: number;    // mmHg
+  diastolic?: number;   // mmHg
+  pulseBpm?: number;
+  sweetsWeek?: SweetsFrequency; // sweets, halwa, kheer, mithai this week
+  notes?: string;
+  verdictSummary: string;
+}
+
 export type SecondaryView =
   | null
   | 'anatomy'
   | 'armoury'
   | 'meals'
+  | 'vitals'
   | 'recovery'
   | 'profile'
   | 'plates';
