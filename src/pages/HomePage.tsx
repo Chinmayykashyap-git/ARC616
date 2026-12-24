@@ -25,12 +25,10 @@ import { NightLogSheet } from '../components/checkin/NightLogSheet';
 import { ReviewStoryModal, ReviewStoryType } from '../components/review/ReviewStoryModal';
 import {
   ACTIVITY_OPTIONS,
-  calculateBMR,
-  calculateTDEE,
+  calculateGoalDailyCalorieTarget,
   detectWeightPlateau,
   didMissYesterday,
   fromDisplayWeight,
-  getAutoAdjustedCalorieTarget,
   getBodyProfile,
   getTargetMusclesForDay,
   toDisplayWeight,
@@ -143,27 +141,50 @@ export const HomePage: React.FC = () => {
     return undefined;
   }, [routines, todayRoutine]);
 
-  // Mifflin-St Jeor BMR, Max Calorie Limit (TDEE / Maintenance Ceiling) & Target Plan
+  // Goal-Aligned Daily Calorie Target (Mifflin-St Jeor BMR & TDEE + Safety Floor)
   const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
   const userAge = profile.age && profile.age > 0 ? profile.age : 25;
   const userSex = profile.sex === 'Female' ? 'Female' : 'Male';
   const userActivity = profile.activityLevel || 'moderate';
   const activityLabel = ACTIVITY_OPTIONS.find((a) => a.id === userActivity)?.shortLabel || 'Moderate';
 
-  const bmr = useMemo(
-    () => calculateBMR(activeWeightKg, profile.heightCm, userAge, userSex),
-    [activeWeightKg, profile.heightCm, userAge, userSex]
+  const goalPlan = useMemo(
+    () =>
+      calculateGoalDailyCalorieTarget({
+        weightKg: activeWeightKg,
+        heightCm: profile.heightCm,
+        age: userAge,
+        sex: userSex,
+        activityLevel: userActivity,
+        targetWeightKg: profile.targetWeightKg,
+        targetDate: profile.targetDate,
+        todayIso: todayLocalIso,
+        customDailyCalorieGoal: profile.dailyCalorieTarget,
+        useCustomOverride: profile.useCustomCalorieTarget,
+      }),
+    [
+      activeWeightKg,
+      profile.dailyCalorieTarget,
+      profile.heightCm,
+      profile.targetDate,
+      profile.targetWeightKg,
+      profile.useCustomCalorieTarget,
+      todayLocalIso,
+      userActivity,
+      userAge,
+      userSex,
+    ]
   );
-  const maxCalorieLimit = useMemo(() => calculateTDEE(bmr, userActivity), [bmr, userActivity]);
+
+  const { bmr, tdee, dailyTarget, safetyFloor, computedDailyTarget, isCustomOverride } = goalPlan;
   const bodyProfile = useMemo(
     () => getBodyProfile(activeWeightKg, profile.heightCm, bmr),
     [activeWeightKg, bmr, profile.heightCm]
   );
 
-  const restingPct = maxCalorieLimit > 0 ? Math.min(100, Math.round((bmr / maxCalorieLimit) * 100)) : 75;
+  const restingPct = tdee > 0 ? Math.min(100, Math.round((bmr / tdee) * 100)) : 75;
   const activityPct = Math.max(0, 100 - restingPct);
 
-  const calorieCeiling = getAutoAdjustedCalorieTarget(profile, activeWeightKg);
   const todayIso = todayLocalIso;
   const todayMetric = bodyMetrics.find((m) => m.date === todayIso);
 
@@ -180,7 +201,7 @@ export const HomePage: React.FC = () => {
     const targetObj = new Date(`${profile.targetDate}T12:00:00`);
     if (Number.isNaN(targetObj.getTime())) return { formatted: '', daysLeft: null as number | null };
     const todayNoon = new Date(`${todayLocalIso}T12:00:00`);
-    const daysLeft = Math.max(0, Math.ceil((targetObj.getTime() - todayNoon.getTime()) / 86400000));
+    const daysLeft = Math.max(1, Math.ceil((targetObj.getTime() - todayNoon.getTime()) / 86400000));
     const formatted = targetObj.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
@@ -197,12 +218,22 @@ export const HomePage: React.FC = () => {
     targetWeightDisplay !== null ? String(targetWeightDisplay) : ''
   );
   const [quickTargetDate, setQuickTargetDate] = useState(profile.targetDate || '');
+  const [quickCustomCal, setQuickCustomCal] = useState(
+    profile.useCustomCalorieTarget && profile.dailyCalorieTarget > 0
+      ? String(profile.dailyCalorieTarget)
+      : ''
+  );
 
   const openBmrSheet = () => {
     setQuickHeight(String(profile.heightCm || ''));
     setQuickWeight(currentWeightDisplay !== null ? String(currentWeightDisplay) : '');
     setQuickTargetWeight(targetWeightDisplay !== null ? String(targetWeightDisplay) : '');
     setQuickTargetDate(profile.targetDate || '');
+    setQuickCustomCal(
+      profile.useCustomCalorieTarget && profile.dailyCalorieTarget > 0
+        ? String(profile.dailyCalorieTarget)
+        : ''
+    );
     setShowBmrSheet(true);
   };
 
@@ -211,6 +242,7 @@ export const HomePage: React.FC = () => {
     const h = parseInt(quickHeight, 10);
     const wDisplay = parseFloat(quickWeight);
     const twDisplay = parseFloat(quickTargetWeight);
+    const customCalNum = parseInt(quickCustomCal, 10);
 
     const profilePatch: Partial<typeof profile> = {};
     if (h > 90 && h !== profile.heightCm) {
@@ -225,6 +257,13 @@ export const HomePage: React.FC = () => {
     if (quickTargetDate && quickTargetDate !== profile.targetDate) {
       profilePatch.targetDate = quickTargetDate;
     }
+    if (quickCustomCal.trim() !== '' && customCalNum >= 1000) {
+      profilePatch.dailyCalorieTarget = customCalNum;
+      profilePatch.useCustomCalorieTarget = true;
+    } else if (profile.useCustomCalorieTarget) {
+      profilePatch.useCustomCalorieTarget = false;
+    }
+
     if (Object.keys(profilePatch).length > 0) {
       await updateProfile(profilePatch);
     }
@@ -354,7 +393,7 @@ export const HomePage: React.FC = () => {
         </button>
       )}
 
-      {/* Target Plan & Max Calorie Limit Hero Card (#14181B) */}
+      {/* Goal-Aligned Daily Calorie Target Hero Card (#14181B) */}
       <div
         role="button"
         tabIndex={0}
@@ -370,17 +409,24 @@ export const HomePage: React.FC = () => {
       >
         <div className="text-center space-y-2 pt-0.5">
           <div className="text-[10px] font-medium tracking-[0.2em] uppercase text-[#838D96]">
-            MAX CALORIE LIMIT · MAINTENANCE CEILING
+            {targetWeightDisplay !== null
+              ? `DAILY TARGET · TO REACH ${targetWeightDisplay} ${unit.toUpperCase()}`
+              : 'DAILY TARGET · GOAL PLAN'}
           </div>
           <div className="flex items-baseline justify-center gap-1.5">
             <span className="text-[44px] font-semibold tracking-[-0.03em] leading-none text-white tabular-nums">
-              {maxCalorieLimit > 0 ? maxCalorieLimit.toLocaleString() : '—'}
+              {dailyTarget > 0 ? dailyTarget.toLocaleString() : '—'}
             </span>
             <span className="text-base font-medium text-[#9CC8BA]">kcal</span>
           </div>
           <p className="text-xs text-[#838D96]">
-            Stay below this to keep losing weight
+            Eat close to this each day to stay on track
           </p>
+          {tdee > 0 && (
+            <div className="text-[11px] text-[#838D96]/80 tabular-nums">
+              Maintenance: {tdee.toLocaleString()} kcal
+            </div>
+          )}
         </div>
 
         {/* Bottom 3-Pill Row: Current -> Target | Remaining To Go | Deadline & Days Left */}
@@ -684,7 +730,7 @@ export const HomePage: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">MIFFLIN-ST JEOR</div>
-                <h3 className="text-lg font-semibold text-white mt-0.5">Target Plan & Calorie Ceiling</h3>
+                <h3 className="text-lg font-semibold text-white mt-0.5">Goal Plan & Daily Target</h3>
               </div>
               <button
                 type="button"
@@ -698,27 +744,29 @@ export const HomePage: React.FC = () => {
 
             <div className="grid grid-cols-3 gap-2 tabular-nums">
               <div className="rounded-xl bg-[#1E2328] p-3">
-                <div className="text-[11px] text-[#838D96]">BMR</div>
+                <div className="text-[11px] text-[#838D96]">Daily Target</div>
+                <div className="text-base font-semibold text-[#9CC8BA] mt-0.5">
+                  {dailyTarget > 0 ? dailyTarget.toLocaleString() : '—'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#1E2328] p-3">
+                <div className="text-[11px] text-[#838D96]">Maintenance</div>
+                <div className="text-base font-semibold text-white mt-0.5">
+                  {tdee > 0 ? tdee.toLocaleString() : '—'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#1E2328] p-3">
+                <div className="text-[11px] text-[#838D96]">BMR ({activityLabel})</div>
                 <div className="text-base font-semibold text-white mt-0.5">
                   {bmr > 0 ? bmr.toLocaleString() : '—'}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#1E2328] p-3">
-                <div className="text-[11px] text-[#838D96]">Max ({activityLabel})</div>
-                <div className="text-base font-semibold text-[#9CC8BA] mt-0.5">
-                  {maxCalorieLimit > 0 ? maxCalorieLimit.toLocaleString() : '—'}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#1E2328] p-3">
-                <div className="text-[11px] text-[#838D96]">Daily Goal</div>
-                <div className="text-base font-semibold text-white mt-0.5">
-                  {calorieCeiling > 0 ? calorieCeiling.toLocaleString() : '—'}
                 </div>
               </div>
             </div>
 
             <p className="text-xs text-[#838D96] leading-relaxed">
-              Eat under <strong className="text-white tabular-nums">{maxCalorieLimit > 0 ? `${maxCalorieLimit.toLocaleString()} kcal` : 'your ceiling'}</strong> to stay in a deficit and lose weight steadily.
+              {isCustomOverride
+                ? `Using your custom daily target (${dailyTarget.toLocaleString()} kcal). Goal-aligned pace is ~${computedDailyTarget.toLocaleString()} kcal/day (safety floor: ${safetyFloor.toLocaleString()} kcal).`
+                : `Calculated from TDEE minus your deadline pace, protected by a ${safetyFloor.toLocaleString()} kcal safety floor.`}
             </p>
 
             {/* Resting vs Activity Split Bar */}
@@ -780,6 +828,28 @@ export const HomePage: React.FC = () => {
                     value={quickTargetDate}
                     onChange={(e) => setQuickTargetDate(e.target.value)}
                     className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#1E2328] border border-white/[0.06] text-xs text-white tabular-nums"
+                  />
+                </label>
+                <label className="col-span-2 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[#838D96]">Custom Daily Target Override (optional)</span>
+                    {quickCustomCal && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickCustomCal('')}
+                        className="text-[10px] text-[#9CC8BA]"
+                      >
+                        Use Auto ({computedDailyTarget.toLocaleString()})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={quickCustomCal}
+                    onChange={(e) => setQuickCustomCal(e.target.value)}
+                    placeholder={`Auto: ${computedDailyTarget > 0 ? computedDailyTarget.toLocaleString() : '—'} kcal`}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#1E2328] border border-white/[0.06] text-sm text-white tabular-nums placeholder:text-[#838D96]/60"
                   />
                 </label>
               </div>

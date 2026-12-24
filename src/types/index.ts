@@ -79,6 +79,7 @@ export interface UserProfile extends SyncEntity {
   startDate: string; // YYYY-MM-DD
   targetDate: string; // YYYY-MM-DD
   dailyCalorieTarget: number;
+  useCustomCalorieTarget?: boolean;
   autoAdjustCalories: boolean;
   proteinTargetMin: number;
   proteinTargetMax: number;

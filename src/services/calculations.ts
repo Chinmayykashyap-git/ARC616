@@ -45,6 +45,88 @@ export function calculateTDEE(bmr: number, activityLevel: ActivityLevel = 'moder
   return Math.round(bmr * opt.multiplier);
 }
 
+export interface GoalCalorieTargetResult {
+  bmr: number;
+  tdee: number;
+  remainingKg: number;
+  daysLeft: number;
+  rawDailyTarget: number;
+  safetyFloor: number;
+  computedDailyTarget: number;
+  dailyTarget: number;
+  wasClampedToFloor: boolean;
+  isCustomOverride: boolean;
+}
+
+/**
+ * Computes the goal-aligned Daily Calorie Target required to reach targetWeightKg
+ * by targetDate using Mifflin-St Jeor BMR & TDEE, with a biological safety floor:
+ *   safetyFloor = Math.max(BMR, sex === 'Female' ? 1200 : 1500)
+ */
+export function calculateGoalDailyCalorieTarget(params: {
+  weightKg: number;
+  heightCm: number;
+  age: number;
+  sex: 'Male' | 'Female';
+  activityLevel: ActivityLevel;
+  targetWeightKg: number;
+  targetDate?: string;
+  todayIso: string;
+  customDailyCalorieGoal?: number;
+  useCustomOverride?: boolean;
+}): GoalCalorieTargetResult {
+  const bmr = calculateBMR(params.weightKg, params.heightCm, params.age, params.sex);
+  const tdee = calculateTDEE(bmr, params.activityLevel);
+  const remainingKg =
+    params.weightKg > 0 && params.targetWeightKg > 0
+      ? Math.max(0, params.weightKg - params.targetWeightKg)
+      : 0;
+
+  let daysLeft = 1;
+  if (params.targetDate) {
+    const targetObj = new Date(`${params.targetDate}T12:00:00`);
+    const todayObj = new Date(`${params.todayIso}T12:00:00`);
+    if (!Number.isNaN(targetObj.getTime()) && !Number.isNaN(todayObj.getTime())) {
+      daysLeft = Math.max(1, Math.ceil((targetObj.getTime() - todayObj.getTime()) / 86400000));
+    }
+  }
+
+  const safetyFloor = Math.max(bmr, params.sex === 'Female' ? 1200 : 1500);
+  let rawDailyTarget = tdee;
+
+  if (tdee > 0 && remainingKg > 0) {
+    const totalKcalToLose = remainingKg * 7700;
+    rawDailyTarget = Math.round(tdee - totalKcalToLose / daysLeft);
+  } else if (tdee > 0 && params.targetWeightKg > params.weightKg && params.weightKg > 0) {
+    const kgToGain = params.targetWeightKg - params.weightKg;
+    const dailySurplus = Math.min(450, Math.round((kgToGain * 7700) / daysLeft));
+    rawDailyTarget = tdee + dailySurplus;
+  }
+
+  const computedDailyTarget = tdee > 0 ? Math.max(safetyFloor, rawDailyTarget) : 0;
+  const wasClampedToFloor = tdee > 0 && rawDailyTarget < safetyFloor;
+
+  const isCustomOverride = Boolean(
+    params.useCustomOverride && params.customDailyCalorieGoal && params.customDailyCalorieGoal >= 1000
+  );
+  const dailyTarget = isCustomOverride
+    ? Math.max(safetyFloor, Math.round(params.customDailyCalorieGoal!))
+    : computedDailyTarget;
+
+  return {
+    bmr,
+    tdee,
+    remainingKg,
+    daysLeft,
+    rawDailyTarget,
+    safetyFloor,
+    computedDailyTarget,
+    dailyTarget,
+    wasClampedToFloor,
+    isCustomOverride,
+  };
+}
+
 export interface BodyProfileResult {
   bmi: number;
   label: string;
