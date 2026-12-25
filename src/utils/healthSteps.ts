@@ -1,8 +1,18 @@
 import { Capacitor } from '@capacitor/core';
 
+export interface StepMetricsEstimate {
+  strideLengthM: number;
+  distanceKm: number;
+  estimatedKcal: number;
+}
+
 export interface HealthStepsSyncResult {
   available: boolean;
+  granted: boolean;
   steps: number | null;
+  distanceKm: number;
+  estimatedKcal: number;
+  syncedAt: string | null;
   reason?: string;
 }
 
@@ -19,12 +29,60 @@ export function isNativeCapacitorApp(): boolean {
 }
 
 /**
+ * Deterministic step telemetry derived from user height & weight:
+ * - strideLengthM = (heightCm * 0.415) / 100
+ * - distanceKm = (steps * strideLengthM) / 1000
+ * - estimatedKcal = Math.round(distanceKm * weightKg * 0.72)
+ */
+export function calculateStepMetrics(
+  steps: number,
+  heightCm?: number,
+  weightKg?: number
+): StepMetricsEstimate {
+  const safeSteps = Math.max(0, Math.round(steps || 0));
+  const safeHeight = heightCm && heightCm > 90 ? heightCm : 172;
+  const safeWeight = weightKg && weightKg > 25 ? weightKg : 75;
+  const strideLengthM = (safeHeight * 0.415) / 100;
+  const distanceKm = Math.round(((safeSteps * strideLengthM) / 1000) * 100) / 100;
+  const estimatedKcal = Math.round(distanceKm * safeWeight * 0.72);
+  return {
+    strideLengthM,
+    distanceKm,
+    estimatedKcal,
+  };
+}
+
+/**
+ * Human-readable relative timestamp for step sync indicators (e.g. "just now", "4m ago").
+ */
+export function formatRelativeStepSyncTime(iso?: string | null): string {
+  if (!iso) return 'Not synced';
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return 'Synced';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 45) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
  * Checks Health Connect availability without prompting for permissions.
- * Silently returns `{ available: false, steps: null }` on web / PWA.
+ * Silently returns `{ available: false, granted: false, steps: null }` on web / PWA.
  */
 export async function checkHealthStepsAvailability(): Promise<HealthStepsSyncResult> {
   if (!isNativeCapacitorApp()) {
-    return { available: false, steps: null, reason: 'Manual mode on web' };
+    return {
+      available: false,
+      granted: false,
+      steps: null,
+      distanceKm: 0,
+      estimatedKcal: 0,
+      syncedAt: null,
+      reason: 'Manual mode on web',
+    };
   }
 
   try {
@@ -33,24 +91,57 @@ export async function checkHealthStepsAvailability(): Promise<HealthStepsSyncRes
     if (!availability.available) {
       return {
         available: false,
+        granted: false,
         steps: null,
+        distanceKm: 0,
+        estimatedKcal: 0,
+        syncedAt: null,
         reason: availability.reason || 'Health Connect not installed',
       };
     }
-    return { available: true, steps: null };
+    const status = await Health.checkAuthorization({ read: ['steps'] });
+    return {
+      available: true,
+      granted: status.readAuthorized.includes('steps'),
+      steps: null,
+      distanceKm: 0,
+      estimatedKcal: 0,
+      syncedAt: null,
+    };
   } catch {
-    return { available: false, steps: null, reason: 'Health Connect unavailable' };
+    return {
+      available: false,
+      granted: false,
+      steps: null,
+      distanceKm: 0,
+      estimatedKcal: 0,
+      syncedAt: null,
+      reason: 'Health Connect unavailable',
+    };
   }
 }
 
 /**
- * Requests READ_STEPS permission ONLY when triggered by a user tap,
- * then queries today's total steps from 00:00 local time to now.
- * Completely safe no-op fallback on web / iOS Safari / Chrome PWA.
+ * Queries today's steps (00:00 local time -> now) from Google Health Connect on Android.
+ * - When `silentOnly: true` (used on app resume), checks permission without prompting (zero popup spam).
+ * - When `silentOnly: false` (explicit user tap), requests `READ_STEPS` permission if not yet granted.
+ * - Completely safe no-op fallback on Web / iOS Safari / Chrome PWA.
  */
-export async function syncTodayHealthConnectSteps(): Promise<HealthStepsSyncResult> {
+export async function syncTodayStepsFromHealthConnect(options?: {
+  heightCm?: number;
+  weightKg?: number;
+  silentOnly?: boolean;
+}): Promise<HealthStepsSyncResult> {
   if (!isNativeCapacitorApp()) {
-    return { available: false, steps: null, reason: 'Manual mode on web' };
+    return {
+      available: false,
+      granted: false,
+      steps: null,
+      distanceKm: 0,
+      estimatedKcal: 0,
+      syncedAt: null,
+      reason: 'Manual mode on web',
+    };
   }
 
   try {
@@ -59,20 +150,41 @@ export async function syncTodayHealthConnectSteps(): Promise<HealthStepsSyncResu
     if (!availability.available) {
       return {
         available: false,
+        granted: false,
         steps: null,
+        distanceKm: 0,
+        estimatedKcal: 0,
+        syncedAt: null,
         reason: availability.reason || 'Install Google Health Connect to enable step sync',
       };
     }
 
-    // Request READ_STEPS permission explicitly on user tap
-    const auth = await Health.requestAuthorization({
-      read: ['steps'],
-    });
+    const currentAuth = await Health.checkAuthorization({ read: ['steps'] });
+    let granted = currentAuth.readAuthorized.includes('steps');
 
-    if (!auth.readAuthorized.includes('steps')) {
+    if (!granted) {
+      if (options?.silentOnly) {
+        return {
+          available: true,
+          granted: false,
+          steps: null,
+          distanceKm: 0,
+          estimatedKcal: 0,
+          syncedAt: null,
+        };
+      }
+      const requested = await Health.requestAuthorization({ read: ['steps'] });
+      granted = requested.readAuthorized.includes('steps');
+    }
+
+    if (!granted) {
       return {
         available: true,
+        granted: false,
         steps: null,
+        distanceKm: 0,
+        estimatedKcal: 0,
+        syncedAt: null,
         reason: 'Steps permission not granted in Health Connect',
       };
     }
@@ -81,8 +193,11 @@ export async function syncTodayHealthConnectSteps(): Promise<HealthStepsSyncResu
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const startIso = startOfToday.toISOString();
     const endIso = now.toISOString();
+    const syncedAt = now.toISOString();
 
-    // Prefer Health Connect daily aggregation for accuracy (deduplicates overlapping sources)
+    let totalSteps: number | null = null;
+
+    // Prefer Health Connect daily aggregation for deduplicated step totals
     try {
       const aggregated = await Health.queryAggregated({
         dataType: 'steps',
@@ -93,33 +208,56 @@ export async function syncTodayHealthConnectSteps(): Promise<HealthStepsSyncResu
       });
 
       if (aggregated.samples && aggregated.samples.length > 0) {
-        const total = aggregated.samples.reduce((sum, s) => sum + (Number(s.value) || 0), 0);
-        return {
-          available: true,
-          steps: Math.max(0, Math.round(total)),
-        };
+        totalSteps = Math.max(
+          0,
+          Math.round(aggregated.samples.reduce((sum, s) => sum + (Number(s.value) || 0), 0))
+        );
       }
     } catch {
-      // Fall back to raw step samples if aggregated query is unsupported on a device
+      // Fallback to raw samples if aggregation is unsupported
     }
 
-    const raw = await Health.readSamples({
-      dataType: 'steps',
-      startDate: startIso,
-      endDate: endIso,
-      limit: 500,
-    });
+    if (totalSteps === null) {
+      const raw = await Health.readSamples({
+        dataType: 'steps',
+        startDate: startIso,
+        endDate: endIso,
+        limit: 500,
+      });
+      totalSteps = Math.max(
+        0,
+        Math.round((raw.samples || []).reduce((sum, s) => sum + (Number(s.value) || 0), 0))
+      );
+    }
 
-    const total = (raw.samples || []).reduce((sum, s) => sum + (Number(s.value) || 0), 0);
+    const metrics = calculateStepMetrics(totalSteps, options?.heightCm, options?.weightKg);
     return {
       available: true,
-      steps: Math.max(0, Math.round(total)),
+      granted: true,
+      steps: totalSteps,
+      distanceKm: metrics.distanceKm,
+      estimatedKcal: metrics.estimatedKcal,
+      syncedAt,
     };
   } catch (err) {
     return {
       available: false,
+      granted: false,
       steps: null,
+      distanceKm: 0,
+      estimatedKcal: 0,
+      syncedAt: null,
       reason: err instanceof Error ? err.message : 'Could not sync Health Connect steps',
     };
   }
+}
+
+/**
+ * Backward-compatible alias for explicit Health Connect step sync.
+ */
+export async function syncTodayHealthConnectSteps(options?: {
+  heightCm?: number;
+  weightKg?: number;
+}): Promise<HealthStepsSyncResult> {
+  return syncTodayStepsFromHealthConnect({ ...options, silentOnly: false });
 }

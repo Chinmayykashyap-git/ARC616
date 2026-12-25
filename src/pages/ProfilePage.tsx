@@ -102,6 +102,7 @@ export const ProfilePage: React.FC = () => {
   const [dailyCalorieTarget, setDailyCalorieTarget] = useState(profile.dailyCalorieTarget);
   const [proteinTargetMin, setProteinTargetMin] = useState(profile.proteinTargetMin);
   const [autoAdjustCalories, setAutoAdjustCalories] = useState(profile.autoAdjustCalories);
+  const [dailyStepGoal, setDailyStepGoal] = useState(profile.dailyStepGoal || 10000);
   const [weekdayStepTarget, setWeekdayStepTarget] = useState(profile.weekdayStepTarget);
   const [weekendStepTarget, setWeekendStepTarget] = useState(profile.weekendStepTarget);
 
@@ -130,9 +131,16 @@ export const ProfilePage: React.FC = () => {
     if (!isNativeApp || syncingSteps) return;
     setSyncingSteps(true);
     try {
-      const res = await syncTodayHealthConnectSteps();
+      const res = await syncTodayHealthConnectSteps({
+        heightCm: profile.heightCm,
+        weightKg: liveWeightKg,
+      });
       if (res.available && res.steps !== null) {
-        await upsertDailyCheckIn(todayIso, { steps: res.steps });
+        await upsertDailyCheckIn(todayIso, {
+          steps: res.steps,
+          stepsSource: 'health_connect',
+          stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
+        });
         setStepsSyncedCount(res.steps);
         showToast(`Synced ${res.steps.toLocaleString()} steps from Health Connect`);
       } else {
@@ -228,6 +236,7 @@ export const ProfilePage: React.FC = () => {
       proteinTargetMin,
       proteinTargetMax: Math.round(proteinTargetMin * 1.1),
       autoAdjustCalories,
+      dailyStepGoal: Math.max(1000, dailyStepGoal || 10000),
       weekdayStepTarget,
       weekendStepTarget,
     });
@@ -588,6 +597,17 @@ export const ProfilePage: React.FC = () => {
               value={proteinTargetMin}
               onChange={(e) => setProteinTargetMin(Number(e.target.value) || 0)}
               className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-white tabular-nums"
+            />
+          </label>
+          <label className="col-span-2 space-y-1">
+            <span className="text-titanium">Daily Step Goal (Ring & Analytics Target)</span>
+            <input
+              type="number"
+              step="500"
+              min={1000}
+              value={dailyStepGoal}
+              onChange={(e) => setDailyStepGoal(Number(e.target.value) || 10000)}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-obsidian-elevated border border-white/[0.06] text-sm text-[#9CC8BA] font-semibold tabular-nums"
             />
           </label>
           <label className="space-y-1">

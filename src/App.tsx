@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { OnboardingGate } from './components/onboarding/OnboardingGate';
@@ -18,6 +21,16 @@ import { VitalsPage } from './components/vitals/VitalsPage';
 import { PhotoVaultPage } from './components/photos/PhotoVaultPage';
 import { MeasurementsSheet } from './components/measurements/MeasurementsSheet';
 import { ArcLogo } from './components/common/ArcLogo';
+import { supabase } from './services/supabaseClient';
+import { restoreAllFromCloud } from './services/syncEngine';
+import { syncTodayStepsFromHealthConnect } from './utils/healthSteps';
+
+function getTodayLocalIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+}
 
 const ViewRouter: React.FC = () => {
   const {
@@ -34,7 +47,101 @@ const ViewRouter: React.FC = () => {
     handleSignOut,
     activeTab,
     secondaryView,
+    profile,
+    latestWeightKg,
+    upsertDailyCheckIn,
+    reloadAll,
+    triggerSync,
+    showToast,
   } = useApp();
+
+  // Native Android Deep-Link Handler (arc616://login-callback) for Google OAuth return
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let removed = false;
+    const listenerPromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
+      if (removed || !url || !url.startsWith('arc616://login-callback')) return;
+
+      try {
+        await Browser.close();
+      } catch {
+        // Browser tab may already be closed
+      }
+
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get('code');
+
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) {
+            showToast(error.message || 'Sign-in could not be completed');
+            return;
+          }
+        } else {
+          const hashStr = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+          const hashParams = new URLSearchParams(hashStr);
+          const access_token = hashParams.get('access_token');
+          const refresh_token = hashParams.get('refresh_token');
+          if (access_token && refresh_token) {
+            const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+            if (error) {
+              showToast(error.message || 'Sign-in could not be completed');
+              return;
+            }
+          }
+        }
+
+        await restoreAllFromCloud();
+        await reloadAll();
+        await triggerSync();
+      } catch {
+        showToast('Could not complete Google sign-in');
+      }
+    });
+
+    return () => {
+      removed = true;
+      listenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [reloadAll, showToast, triggerSync]);
+
+  // Silent Health Connect Step Auto-Sync on Android app launch / resume (ONLY if permission already granted)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !ready || needsOnboarding) return;
+
+    let removed = false;
+    const activeWeight = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
+
+    const runSilentSync = async () => {
+      const res = await syncTodayStepsFromHealthConnect({
+        heightCm: profile.heightCm,
+        weightKg: activeWeight,
+        silentOnly: true,
+      });
+      if (!removed && res.available && res.granted && res.steps !== null) {
+        await upsertDailyCheckIn(getTodayLocalIso(), {
+          steps: res.steps,
+          stepsSource: 'health_connect',
+          stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
+        });
+      }
+    };
+
+    runSilentSync();
+
+    const stateListenerPromise = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && !removed) {
+        runSilentSync();
+      }
+    });
+
+    return () => {
+      removed = true;
+      stateListenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [latestWeightKg, needsOnboarding, profile.heightCm, profile.startingWeightKg, ready, upsertDailyCheckIn]);
 
   // State 1: Local DB or Supabase OAuth resolution splash (dark obsidian shimmer, zero login flash)
   if (!ready || authLoading) {

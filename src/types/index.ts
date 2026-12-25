@@ -86,6 +86,7 @@ export interface UserProfile extends SyncEntity {
   autoAdjustCalories: boolean;
   proteinTargetMin: number;
   proteinTargetMax: number;
+  dailyStepGoal?: number;
   weekdayStepTarget: number;
   weekendStepTarget: number;
   stepModeOverride: 'auto' | 'weekday' | 'weekend';
@@ -270,6 +271,8 @@ export interface BodyMetric extends SyncEntity {
   fatsG?: number;
   meals?: LoggedMeal[];
   steps?: number;
+  stepsSource?: 'health_connect' | 'manual';
+  stepsUpdatedAt?: string;
   sleepStart?: string; // 24h "HH:mm"
   sleepEnd?: string; // 24h "HH:mm"
   sleepMinutes?: number;

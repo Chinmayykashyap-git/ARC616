@@ -8,6 +8,7 @@ interface ProofLedgerProps {
   bodyMetrics: BodyMetric[];
   recoveryLog: RecoveryEntry[];
   unit?: 'kg' | 'lb';
+  dailyStepGoal?: number;
   expanded?: boolean;
 }
 
@@ -19,6 +20,8 @@ interface DayCell {
   recovery?: RecoveryEntry;
   hasWorkout: boolean;
   hasMeals: boolean;
+  hasStepsGoal: boolean;
+  hasStepsPartial: boolean;
   hasStepsOrCheckIn: boolean;
   hasPR: boolean;
   level: 0 | 1 | 2 | 3; // 0..3 consistency pillars hit
@@ -37,8 +40,11 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
   bodyMetrics,
   recoveryLog,
   unit = 'kg',
+  dailyStepGoal = 10000,
   expanded = false,
 }) => {
+  const stepGoal = dailyStepGoal > 0 ? dailyStepGoal : 10000;
+  const partialStepThreshold = Math.round(stepGoal * 0.75);
   const todayIso = toLocalIso(new Date());
   const [selectedIso, setSelectedIso] = useState<string | null>(todayIso);
 
@@ -131,9 +137,11 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
           const hasMeals = Boolean(
             met && ((met.meals && met.meals.length > 0) || (met.caloriesConsumed ?? 0) > 0)
           );
+          const daySteps = met?.steps ?? 0;
+          const hasStepsGoal = daySteps >= stepGoal;
+          const hasStepsPartial = !hasStepsGoal && daySteps >= partialStepThreshold;
           const hasStepsOrCheckIn = Boolean(
-            (met && ((met.steps ?? 0) >= 10000 || Boolean(met.nightLoggedAt) || met.weightKg > 0)) ||
-              rec
+            hasStepsGoal || (met && (Boolean(met.nightLoggedAt) || met.weightKg > 0)) || rec
           );
           const hasPR = Boolean(wk && wk.prCount > 0);
 
@@ -153,6 +161,8 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
             recovery: rec,
             hasWorkout,
             hasMeals,
+            hasStepsGoal,
+            hasStepsPartial,
             hasStepsOrCheckIn,
             hasPR,
             level,
@@ -171,7 +181,7 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
         totalMealDays: mealCount,
         totalPRDays: prCount,
       };
-    }, [bodyMetrics, recoveryLog, todayIso, workouts]);
+    }, [bodyMetrics, partialStepThreshold, recoveryLog, stepGoal, todayIso, workouts]);
 
   const selectedCell = useMemo(() => {
     if (!selectedIso) return null;
@@ -187,6 +197,7 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
     if (cell.level === 3) return 'bg-[#9CC8BA] border border-[#9CC8BA]';
     if (cell.level === 2) return 'bg-[#9CC8BA]/60 border border-[#9CC8BA]/50';
     if (cell.level === 1) return 'bg-[#9CC8BA]/25 border border-[#9CC8BA]/30';
+    if (cell.hasStepsPartial) return 'bg-[#9CC8BA]/15 border border-[#9CC8BA]/25';
     return 'bg-[#1E2328] border border-white/[0.03]';
   };
 
@@ -291,9 +302,13 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
                   Meals
                 </span>
               )}
-              {selectedCell.hasStepsOrCheckIn && (
+              {(selectedCell.hasStepsGoal || selectedCell.hasStepsPartial || selectedCell.hasStepsOrCheckIn) && (
                 <span className="px-1.5 py-0.5 rounded bg-[#1E2328] text-[10px] text-[#9CC8BA]">
-                  {(selectedCell.metric?.steps ?? 0) >= 10000 ? '10k+ Steps' : 'Check-In'}
+                  {selectedCell.hasStepsGoal
+                    ? `${Math.round(stepGoal / 1000)}k+ Steps`
+                    : selectedCell.hasStepsPartial
+                    ? '75%+ Steps'
+                    : 'Check-In'}
                 </span>
               )}
             </div>

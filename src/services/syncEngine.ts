@@ -1,4 +1,6 @@
 import type { User } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import {
   SyncConflict,
   SyncEntity,
@@ -29,6 +31,20 @@ export interface PingResult {
 }
 
 export async function signInWithGoogle() {
+  if (Capacitor.isNativePlatform()) {
+    const result = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: 'arc616://login-callback',
+        skipBrowserRedirect: true,
+      },
+    });
+    if (!result.error && result.data?.url) {
+      await Browser.open({ url: result.data.url });
+    }
+    return result;
+  }
+
   return supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {

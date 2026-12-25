@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, ChevronRight, Ruler, Sparkles, Utensils } from 'lucide-react';
+import { CalendarDays, ChevronRight, Footprints, Ruler, Sparkles, Utensils } from 'lucide-react';
 import {
   Bar,
+  BarChart,
+  Cell,
   ComposedChart,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -178,6 +181,44 @@ export const AnalyticsPage: React.FC = () => {
     todayMeals.length > 0
       ? todayMeals.reduce((s, m) => s + (m.protein || 0), 0)
       : todayMetric?.proteinGrams || 0;
+
+  const dailyStepGoal =
+    profile.dailyStepGoal && profile.dailyStepGoal > 0 ? profile.dailyStepGoal : 10000;
+
+  // 7-Day Obsidian Step Bar Chart Data
+  const weeklyStepStats = useMemo(() => {
+    const metricMap = new Map<string, number>();
+    bodyMetrics.forEach((m) => {
+      if (!m.deleted && typeof m.steps === 'number' && m.steps > 0) {
+        metricMap.set(m.date, Math.round(m.steps));
+      }
+    });
+
+    const days: { iso: string; dayLabel: string; steps: number; hitGoal: boolean }[] = [];
+    const todayDate = new Date(`${todayIso}T12:00:00`);
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(todayDate);
+      d.setDate(todayDate.getDate() - offset);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
+      const stepsVal = metricMap.get(iso) || 0;
+      days.push({
+        iso,
+        dayLabel: d.toLocaleDateString('en-US', { weekday: 'short' }),
+        steps: stepsVal,
+        hitGoal: stepsVal >= dailyStepGoal,
+      });
+    }
+
+    const total = days.reduce((s, x) => s + x.steps, 0);
+    const avg7d = Math.round(total / 7);
+    const bestDay = Math.max(0, ...days.map((x) => x.steps));
+    const daysHit = days.filter((x) => x.hitGoal).length;
+    const yMax = Math.max(dailyStepGoal + 2000, bestDay + 1500);
+
+    return { days, avg7d, bestDay, daysHit, yMax };
+  }, [bodyMetrics, dailyStepGoal, todayIso]);
 
   return (
     <div className="space-y-4">
@@ -411,11 +452,100 @@ export const AnalyticsPage: React.FC = () => {
             </div>
           </div>
 
+          {/* 7-Day Steps Obsidian Bar Chart */}
+          <div
+            data-testid="analytics-7d-steps-chart"
+            className="rounded-[20px] arc-card p-4 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="arc-eyebrow flex items-center gap-1.5">
+                  <Footprints className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.5} />
+                  7-DAY STEPS
+                </div>
+                <div className="text-lg font-semibold tracking-[-0.03em] text-[#F2F4F5] tabular-nums mt-0.5">
+                  {weeklyStepStats.avg7d.toLocaleString()}
+                  <span className="text-xs font-normal text-[#838D96] ml-1">avg / day</span>
+                </div>
+              </div>
+              <span className="arc-pill-sage tabular-nums">
+                Goal {(dailyStepGoal / 1000).toFixed(dailyStepGoal % 1000 === 0 ? 0 : 1)}k
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 tabular-nums">
+              <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] px-2.5 py-2">
+                <div className="text-[9px] uppercase tracking-[0.12em] text-[#838D96]">7-Day Avg</div>
+                <div className="text-xs font-semibold text-[#F2F4F5] mt-0.5">
+                  {weeklyStepStats.avg7d.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] px-2.5 py-2">
+                <div className="text-[9px] uppercase tracking-[0.12em] text-[#838D96]">Best Day</div>
+                <div className="text-xs font-semibold text-[#9CC8BA] mt-0.5">
+                  {weeklyStepStats.bestDay.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] px-2.5 py-2">
+                <div className="text-[9px] uppercase tracking-[0.12em] text-[#838D96]">Goal Hits</div>
+                <div className="text-xs font-semibold text-[#F2F4F5] mt-0.5">
+                  {weeklyStepStats.daysHit} / 7
+                </div>
+              </div>
+            </div>
+
+            <div className="h-[175px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeklyStepStats.days} margin={{ top: 10, right: 6, left: -18, bottom: 0 }}>
+                  <XAxis
+                    dataKey="dayLabel"
+                    tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    domain={[0, weeklyStepStats.yMax]}
+                    tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`)}
+                    tick={{ fill: '#838D96', fontSize: 10, fontFamily: 'Inter' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                    contentStyle={{
+                      backgroundColor: '#0B0D0F',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      borderRadius: 12,
+                      fontSize: 11,
+                      fontFamily: 'Inter',
+                    }}
+                    formatter={(value: number) => [`${Number(value).toLocaleString()} steps`, 'Steps']}
+                  />
+                  <ReferenceLine
+                    y={dailyStepGoal}
+                    stroke="rgba(156, 200, 186, 0.45)"
+                    strokeDasharray="4 4"
+                    strokeWidth={1}
+                  />
+                  <Bar dataKey="steps" radius={[5, 5, 0, 0]} maxBarSize={26}>
+                    {weeklyStepStats.days.map((entry) => (
+                      <Cell
+                        key={entry.iso}
+                        fill={entry.hitGoal ? '#9CC8BA' : '#2A3138'}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
           <ProofLedger
             workouts={workouts}
             bodyMetrics={bodyMetrics}
             recoveryLog={recoveryLog}
             unit={unit}
+            dailyStepGoal={dailyStepGoal}
             expanded
           />
           <DayOneMirrorCard
