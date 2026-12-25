@@ -68,6 +68,7 @@ import { calculateEpley1RM, computeActiveStreak } from '../services/calculations
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
+import { isNativeAndroidPlatform } from '../utils/nativePlatform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -535,8 +536,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [triggerSync]);
 
-  // Capture beforeinstallprompt & appinstalled for 1-tap Add to Home Screen
+  // Capture beforeinstallprompt & appinstalled for 1-tap Add to Home Screen (Web/PWA only — skipped inside native Android APK)
   useEffect(() => {
+    if (isNativeAndroidPlatform()) return;
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredInstallEvent(e as BeforeInstallPromptEvent);
@@ -554,9 +556,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Show smart install prompt once on first Home load if not standalone and not dismissed
+  // Show smart install prompt once on first Home load if not standalone, not native Android, and not dismissed
   useEffect(() => {
-    if (!ready || needsOnboarding || isStandalonePWA || installCheckedRef.current) return;
+    if (isNativeAndroidPlatform() || !ready || needsOnboarding || isStandalonePWA || installCheckedRef.current) return;
     installCheckedRef.current = true;
     try {
       const dismissed = localStorage.getItem(INSTALL_DISMISSED_KEY);
@@ -713,7 +715,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSecondaryView(null);
       showToast(`Welcome to ARC 616, ${saved.athleteName}`);
       triggerSync();
-      if (!isRunningStandalone()) {
+      if (!isNativeAndroidPlatform() && !isRunningStandalone()) {
         try {
           localStorage.removeItem(INSTALL_DISMISSED_KEY);
         } catch {

@@ -2,10 +2,12 @@ import React from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ArcLogo } from '../common/ArcLogo';
+import { isNativeAndroidPlatform } from '../../utils/nativePlatform';
 
 export const INSTALL_DISMISSED_KEY = 'arc616_install_prompt_dismissed';
 
 export function isRunningStandalone(): boolean {
+  if (isNativeAndroidPlatform()) return true;
   if (typeof window === 'undefined') return false;
   const nav = navigator as Navigator & { standalone?: boolean };
   return (
@@ -32,7 +34,7 @@ export const InstallAppPrompt: React.FC = () => {
     triggerNativeInstall,
   } = useApp();
 
-  if (!showInstallPrompt || isStandalonePWA) return null;
+  if (isNativeAndroidPlatform() || !showInstallPrompt || isStandalonePWA) return null;
 
   const isIOS = isIOSSafariBrowser();
 
