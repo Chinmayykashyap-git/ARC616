@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 
-export const ARC616_APP_BUILD_TAG = 'v2.1';
+export const ARC616_APP_BUILD_TAG = 'v2.2';
 
 /**
  * Reliable native Android detection even when loading remote assets via Capacitor `server.url`.

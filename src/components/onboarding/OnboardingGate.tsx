@@ -15,6 +15,7 @@ interface OnboardingGateProps {
   authUser: User | null;
   authLoading: boolean;
   authBusy: boolean;
+  authStatus: string | null;
   authError: string | null;
   guestMode: boolean;
   onContinueOffline: () => void;
@@ -49,6 +50,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   authUser,
   authLoading,
   authBusy,
+  authStatus,
   authError,
   guestMode,
   onContinueOffline,
@@ -171,14 +173,27 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           <div className="w-full space-y-3">
             <button
               type="button"
-              disabled={authBusy}
+              disabled={authBusy || Boolean(authStatus)}
               onClick={onGoogleSignIn}
               data-testid="welcome-google-signin-btn"
               className="w-full bg-[#F2F4F5] text-[#0B0D0F] font-semibold text-sm rounded-2xl py-3.5 px-6 flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform duration-150 disabled:opacity-60"
             >
               <GoogleGIcon />
-              {authBusy ? 'Connecting to Google…' : 'Continue with Google'}
+              {authStatus
+                ? authStatus
+                : authBusy
+                ? 'Connecting to Google…'
+                : 'Continue with Google'}
             </button>
+
+            {authStatus && !authError && (
+              <div
+                data-testid="oauth-status-line"
+                className="text-xs font-medium text-[#9CC8BA] pt-0.5"
+              >
+                {authStatus}
+              </div>
+            )}
 
             <div className="flex items-center justify-center gap-4 pt-1">
               <button

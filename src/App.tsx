@@ -21,9 +21,10 @@ import { PhotoVaultPage } from './components/photos/PhotoVaultPage';
 import { MeasurementsSheet } from './components/measurements/MeasurementsSheet';
 import { ArcLogo } from './components/common/ArcLogo';
 import { supabase } from './services/supabaseClient';
-import { restoreAllFromCloud } from './services/syncEngine';
 import { syncTodayStepsFromHealthConnect } from './utils/healthSteps';
 import { isNativeAndroidPlatform } from './utils/nativePlatform';
+
+const HANDLED_OAUTH_KEY = 'arc616_last_oauth_callback_key';
 
 function getTodayLocalIso(): string {
   const now = new Date();
@@ -40,6 +41,55 @@ function isArc616OAuthCallbackUrl(rawUrl: string): boolean {
   );
 }
 
+interface ParsedOAuthParams {
+  code: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  error: string | null;
+  errorDescription: string | null;
+}
+
+/**
+ * Robustly extracts OAuth parameters using `new URL()` with a regex fallback
+ * for non-standard Android custom-scheme callback strings.
+ */
+function parseOAuthCallbackUrl(rawUrl: string): ParsedOAuthParams {
+  let queryStr = '';
+  let hashStr = '';
+
+  try {
+    const parsed = new URL(rawUrl);
+    queryStr = parsed.search.startsWith('?') ? parsed.search.slice(1) : parsed.search;
+    hashStr = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+  } catch {
+    const qMatch = rawUrl.match(/\?([^#]+)/);
+    const hMatch = rawUrl.match(/#(.+)$/);
+    queryStr = qMatch ? qMatch[1] : '';
+    hashStr = hMatch ? hMatch[1] : '';
+  }
+
+  const queryParams = new URLSearchParams(queryStr);
+  const hashParams = new URLSearchParams(hashStr);
+
+  const pickParam = (name: string): string | null => {
+    const fromQuery = queryParams.get(name);
+    if (fromQuery) return fromQuery;
+    const fromHash = hashParams.get(name);
+    if (fromHash) return fromHash;
+    const regex = new RegExp(`[?&#]${name}=([^&#]+)`);
+    const m = rawUrl.match(regex);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null;
+  };
+
+  return {
+    code: pickParam('code'),
+    accessToken: pickParam('access_token'),
+    refreshToken: pickParam('refresh_token'),
+    error: pickParam('error'),
+    errorDescription: pickParam('error_description'),
+  };
+}
+
 const ViewRouter: React.FC = () => {
   const {
     ready,
@@ -49,8 +99,11 @@ const ViewRouter: React.FC = () => {
     authUser,
     authLoading,
     authBusy,
+    authStatus,
+    setAuthStatus,
     authError,
     setAuthError,
+    applyOAuthSession,
     guestMode,
     setGuestMode,
     handleSignInWithGoogle,
@@ -60,26 +113,52 @@ const ViewRouter: React.FC = () => {
     profile,
     latestWeightKg,
     upsertDailyCheckIn,
-    reloadAll,
-    triggerSync,
     showToast,
   } = useApp();
 
-  const handledCallbackUrlsRef = useRef<Set<string>>(new Set());
+  const handledKeysRef = useRef<Set<string>>(new Set());
+  const exchangeInFlightRef = useRef(false);
 
-  // Register native Android deep-link handler as early as possible on mount + handle cold-start getLaunchUrl()
+  // Register native Android deep-link handler immediately on mount + check cold-start getLaunchUrl()
   useEffect(() => {
     if (!isNativeAndroidPlatform()) return;
 
     let removed = false;
 
-    const processCallbackUrl = async (rawUrl: string | undefined | null) => {
+    const handleOAuthCallback = async (rawUrl: string | undefined | null) => {
       if (removed || !rawUrl || !isArc616OAuthCallbackUrl(rawUrl)) return;
-      if (handledCallbackUrlsRef.current.has(rawUrl)) return;
-      handledCallbackUrlsRef.current.add(rawUrl);
 
-      console.info('[ARC 616 OAuth] Received deep-link callback:', rawUrl);
+      const params = parseOAuthCallbackUrl(rawUrl);
+      const dedupeKey = params.code || params.accessToken || rawUrl;
 
+      // Strictly deduplicate across both ref and sessionStorage so single-use PKCE codes never exchange twice
+      if (handledKeysRef.current.has(dedupeKey)) return;
+      try {
+        if (sessionStorage.getItem(HANDLED_OAUTH_KEY) === dedupeKey) return;
+      } catch {
+        // ignore storage errors
+      }
+      if (exchangeInFlightRef.current) return;
+
+      handledKeysRef.current.add(dedupeKey);
+      try {
+        sessionStorage.setItem(HANDLED_OAUTH_KEY, dedupeKey);
+      } catch {
+        // ignore storage errors
+      }
+      exchangeInFlightRef.current = true;
+
+      console.info('[ARC 616 OAuth] Handling callback URL', {
+        hasCode: Boolean(params.code),
+        hasAccessToken: Boolean(params.accessToken),
+        hasError: Boolean(params.error || params.errorDescription),
+      });
+
+      // Surface visible status line immediately upon returning to the app
+      setAuthError(null);
+      setAuthStatus('Completing sign-in…');
+
+      // Safely close Chrome Custom Tab AFTER capturing URL (non-fatal if already closed)
       try {
         await Browser.close();
       } catch {
@@ -87,71 +166,85 @@ const ViewRouter: React.FC = () => {
       }
 
       try {
-        const parsed = new URL(rawUrl);
-        const hashStr = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
-        const hashParams = new URLSearchParams(hashStr);
-
-        const oauthErr =
-          parsed.searchParams.get('error_description') ||
-          parsed.searchParams.get('error') ||
-          hashParams.get('error_description') ||
-          hashParams.get('error');
-
-        if (oauthErr) {
-          const msg = `Google sign-in error: ${oauthErr}`;
+        if (params.error || params.errorDescription) {
+          const msg = params.errorDescription || params.error || 'Google sign-in failed';
           setAuthError(msg);
+          setAuthStatus(null);
           showToast(msg);
           return;
         }
 
-        const code = parsed.searchParams.get('code');
-        const access_token = hashParams.get('access_token');
-        const refresh_token = hashParams.get('refresh_token');
-
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (params.code) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(params.code);
           if (error) {
-            const msg = `Session exchange failed: ${error.message}`;
-            setAuthError(msg);
-            showToast(msg);
+            setAuthError(error.message);
+            setAuthStatus(null);
+            showToast(error.message);
             return;
           }
-        } else if (access_token && refresh_token) {
-          const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+          if (data.session?.user) {
+            await applyOAuthSession(data.session.user);
+            return;
+          }
+        } else if (params.accessToken && params.refreshToken) {
+          const { data, error } = await supabase.auth.setSession({
+            access_token: params.accessToken,
+            refresh_token: params.refreshToken,
+          });
           if (error) {
-            const msg = `Session restore failed: ${error.message}`;
-            setAuthError(msg);
-            showToast(msg);
+            setAuthError(error.message);
+            setAuthStatus(null);
+            showToast(error.message);
+            return;
+          }
+          if (data.session?.user) {
+            await applyOAuthSession(data.session.user);
             return;
           }
         } else {
-          const msg = 'OAuth callback returned without a session code or token.';
+          // Verify whether Supabase already established a session before surfacing an error
+          const { data: existing } = await supabase.auth.getSession();
+          if (existing.session?.user) {
+            await applyOAuthSession(existing.session.user);
+            return;
+          }
+          const msg = 'OAuth callback did not include a code or access token.';
           setAuthError(msg);
+          setAuthStatus(null);
           showToast(msg);
           return;
         }
 
-        setAuthError(null);
-        await restoreAllFromCloud();
-        await reloadAll();
-        await triggerSync();
+        // Fallback session check if exchange returned without error or session object
+        const { data: postCheck } = await supabase.auth.getSession();
+        if (postCheck.session?.user) {
+          await applyOAuthSession(postCheck.session.user);
+        } else {
+          const msg = 'Sign-in completed without an active session. Please try again.';
+          setAuthError(msg);
+          setAuthStatus(null);
+          showToast(msg);
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not complete Google sign-in';
         setAuthError(msg);
+        setAuthStatus(null);
         showToast(msg);
+      } finally {
+        exchangeInFlightRef.current = false;
       }
     };
 
-    // 1. Listen for warm deep-link return while app stays in memory
+    // 1. Warm return listener when app stays resident in memory
     const listenerPromise = CapApp.addListener('appUrlOpen', ({ url }) => {
-      processCallbackUrl(url);
+      handleOAuthCallback(url);
     });
 
-    // 2. Check cold-start launch URL in case Android killed the process while Chrome Custom Tab was open
+    // 2. Cold-start launch URL check if Android killed the WebView while Chrome was open
     CapApp.getLaunchUrl()
       .then((launch) => {
         if (launch?.url) {
-          processCallbackUrl(launch.url);
+          handleOAuthCallback(launch.url);
         }
       })
       .catch(() => {
@@ -162,7 +255,7 @@ const ViewRouter: React.FC = () => {
       removed = true;
       listenerPromise.then((handle) => handle.remove()).catch(() => {});
     };
-  }, [reloadAll, setAuthError, showToast, triggerSync]);
+  }, [applyOAuthSession, setAuthError, setAuthStatus, showToast]);
 
   // Silent Health Connect Step Auto-Sync on Android app launch / resume (ONLY if permission already granted)
   useEffect(() => {
@@ -209,7 +302,7 @@ const ViewRouter: React.FC = () => {
         <div className="w-44 space-y-2">
           <div className="h-1.5 w-full rounded-full arc-shimmer" />
           <div className="text-[11px] font-medium tracking-wide text-[#838D96]">
-            {authLoading ? 'Signing you in…' : 'Preparing vault…'}
+            {authStatus || (authLoading ? 'Signing you in…' : 'Preparing vault…')}
           </div>
         </div>
       </div>
@@ -224,6 +317,7 @@ const ViewRouter: React.FC = () => {
         authUser={authUser}
         authLoading={authLoading}
         authBusy={authBusy}
+        authStatus={authStatus}
         authError={authError}
         guestMode={guestMode}
         onContinueOffline={() => setGuestMode(true)}

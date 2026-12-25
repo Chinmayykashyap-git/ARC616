@@ -130,8 +130,11 @@ interface AppContextValue {
   authUser: User | null;
   authLoading: boolean;
   authBusy: boolean;
+  authStatus: string | null;
+  setAuthStatus: (msg: string | null) => void;
   authError: string | null;
   setAuthError: (msg: string | null) => void;
+  applyOAuthSession: (user: User) => Promise<void>;
   guestMode: boolean;
   setGuestMode: (enabled: boolean) => void;
   handleSignInWithGoogle: () => Promise<void>;
@@ -306,6 +309,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
+  const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
 
@@ -1348,9 +1352,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [reloadAll, showToast, triggerSync]
   );
 
+  const applyOAuthSession = useCallback(
+    async (user: User) => {
+      setAuthUser(user);
+      setAuthError(null);
+      setAuthStatus('Restoring your profile…');
+      try {
+        const restored = await restoreAllFromCloud();
+        await reloadAll();
+        if (restored.ok && restored.count > 0) {
+          showToast(`Signed in · restored ${restored.count} records`);
+        }
+        await triggerSync();
+      } finally {
+        setAuthStatus(null);
+        setAuthLoading(false);
+      }
+    },
+    [reloadAll, showToast, triggerSync]
+  );
+
   const handleSignInWithGoogle = useCallback(async () => {
     setAuthBusy(true);
     setAuthError(null);
+    setAuthStatus(null);
     try {
       const { error } = await signInWithGoogle();
       if (error) {
@@ -1442,8 +1467,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     authUser,
     authLoading,
     authBusy,
+    authStatus,
+    setAuthStatus,
     authError,
     setAuthError,
+    applyOAuthSession,
     guestMode,
     setGuestMode,
     handleSignInWithGoogle,

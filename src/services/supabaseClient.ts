@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { isNativeAndroidPlatform } from '../utils/nativePlatform';
 
 const SUPABASE_URL =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ||
@@ -8,12 +9,16 @@ const SUPABASE_ANON_KEY =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
   'sb_publishable_5r5JPIZRhhBJIhpeH-aCCw_G3WP4Tn6';
 
+const isNativeAndroid = isNativeAndroidPlatform();
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     flowType: 'pkce',
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true,
+    // Disable automatic URL detection on native Android so Supabase never races
+    // with Capacitor's explicit `appUrlOpen` / `getLaunchUrl` PKCE handler.
+    detectSessionInUrl: !isNativeAndroid,
   },
 });
 
