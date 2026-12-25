@@ -22,6 +22,12 @@ import {
 import { generateUUID, getDB } from './database';
 import { SEED_EXERCISES } from '../data/exerciseLibrary';
 import { SEED_ARC616_ROUTINES } from '../data/arc616Program';
+import {
+  isPersonalPplUser,
+  PERSONAL_PPL_EXTRA_EXERCISES,
+  PERSONAL_PPL_ROUTINES,
+  PERSONAL_PPL_TEMPLATE_KEY,
+} from '../data/personalPplProgram';
 import { calculateEpley1RM } from '../services/calculations';
 
 export interface HydratedState {
@@ -89,6 +95,82 @@ export async function seedIfNeeded(): Promise<void> {
     }
     await tx.done;
   }
+}
+
+/**
+ * Strictly email-gated workout plan resolver:
+ * - For wrkchinmay@gmail.com: ensures the 8-day 3-1-3-1 "Lethal Shredded Bull" PPL split
+ *   and its extra exercises are persisted in IndexedDB & queued for sync, while keeping
+ *   all historical sets, workouts, and PRs untouched.
+ * - For all other users: leaves existing default/custom routines untouched (and reverts
+ *   local routines back to default if wrkchinmay@gmail.com previously signed out on this device).
+ */
+export async function syncProgramTemplateForEmail(email?: string | null): Promise<boolean> {
+  await seedIfNeeded();
+  const db = await getDB();
+  const isPersonal = isPersonalPplUser(email);
+  const meta = await db.get('app_meta', 'activeProgramTemplate');
+  const activeTemplate = meta?.value || '';
+
+  if (isPersonal) {
+    let changed = false;
+
+    // 1. Merge any missing personal exercises into EXERCISE_LIBRARY without altering existing entries
+    for (const extraEx of PERSONAL_PPL_EXTRA_EXERCISES) {
+      const existingEx = await db.get('EXERCISE_LIBRARY', extraEx.id);
+      if (!existingEx || existingEx.deleted) {
+        const record: Exercise = {
+          ...extraEx,
+          deleted: false,
+          version: (existingEx?.version || 0) + 1,
+          updatedAt: new Date().toISOString(),
+        };
+        await db.put('EXERCISE_LIBRARY', record);
+        await enqueueSync('EXERCISE_LIBRARY', record, 'upsert');
+        changed = true;
+      }
+    }
+
+    // 2. Apply the 8-day 3-1-3-1 PPL plan if not yet applied or if old default Day 1 was restored
+    const existingDay1 = await db.get('ROUTINES', 'arc616-day-1');
+    const isStillDefaultDay1 = existingDay1?.title === 'Chest + Triceps';
+    if (activeTemplate !== PERSONAL_PPL_TEMPLATE_KEY || isStillDefaultDay1) {
+      const now = new Date().toISOString();
+      for (const r of PERSONAL_PPL_ROUTINES) {
+        const existing = await db.get('ROUTINES', r.id);
+        const updated: RoutineDay = {
+          ...r,
+          deleted: false,
+          version: Math.max((existing?.version || 0) + 1, 2),
+          updatedAt: now,
+        };
+        await db.put('ROUTINES', updated);
+        await enqueueSync('ROUTINES', updated, 'upsert');
+      }
+      await db.put('app_meta', { key: 'activeProgramTemplate', value: PERSONAL_PPL_TEMPLATE_KEY });
+      changed = true;
+    }
+
+    return changed;
+  }
+
+  // Non-matching user: only revert if this device previously held the gated personal template
+  const currentRoutines = await db.getAll('ROUTINES');
+  const hasGatedRoutine = currentRoutines.some((r) =>
+    r.exercises.some((ex) => ex.id.startsWith('lsb-'))
+  );
+
+  if (activeTemplate === PERSONAL_PPL_TEMPLATE_KEY || hasGatedRoutine) {
+    const tx = db.transaction('ROUTINES', 'readwrite');
+    for (const r of SEED_ARC616_ROUTINES) {
+      await tx.store.put(r);
+    }
+    await tx.done;
+    await db.delete('app_meta', 'activeProgramTemplate');
+    return true;
+  }
+
+  return false;
 }
 
 export async function loadAllLocalData(): Promise<HydratedState> {

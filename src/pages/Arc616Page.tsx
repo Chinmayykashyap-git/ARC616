@@ -12,6 +12,10 @@ import { useApp } from '../context/AppContext';
 import { MicrocycleRing } from '../components/diagrams/MicrocycleRing';
 import { ArmBalanceComparison } from '../components/comparisons/ArmBalanceComparison';
 import { ARC616_DELOAD_RULES } from '../data/arc616Program';
+import {
+  PERSONAL_PPL_DAILY_BASELINE,
+  PERSONAL_PPL_PROGRAM_NAME,
+} from '../data/personalPplProgram';
 import { RoutineExerciseConfig } from '../types';
 import { generateUUID } from '../db/database';
 
@@ -22,6 +26,7 @@ export const Arc616Page: React.FC = () => {
     exercises,
     workouts,
     sets,
+    isPersonalPplActive,
     startWorkoutForDay,
     updateRoutineDay,
     updateProfile,
@@ -86,9 +91,16 @@ export const Arc616Page: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[10px] font-mono uppercase text-asgard-gold tracking-widest">
-              INDEPENDENT OF CALENDAR WEEKS
+              {isPersonalPplActive ? '3 ON / 1 OFF / 3 ON / 1 OFF' : 'INDEPENDENT OF CALENDAR WEEKS'}
             </div>
-            <h2 className="font-display font-bold text-xl text-white">ARC 616 — 8-Day Microcycle</h2>
+            <h2 className="font-display font-bold text-xl text-white">
+              {isPersonalPplActive ? PERSONAL_PPL_PROGRAM_NAME : 'ARC 616 — 8-Day Microcycle'}
+            </h2>
+            {isPersonalPplActive && (
+              <p className="text-[11px] text-[#9CC8BA] mt-0.5">
+                Daily Baseline: {PERSONAL_PPL_DAILY_BASELINE}
+              </p>
+            )}
           </div>
           <button
             onClick={() =>

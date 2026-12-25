@@ -48,6 +48,7 @@ import {
   saveRoutineDay,
   saveVitalEntry,
   saveVitalProfile,
+  syncProgramTemplateForEmail,
   upsertDailyBodyMetric,
 } from '../db/repository';
 import { generateUUID, getDB } from '../db/database';
@@ -72,6 +73,7 @@ import {
 } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
+import { isPersonalPplUser } from '../data/personalPplProgram';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
 import { isNativeAndroidPlatform } from '../utils/nativePlatform';
 import { getCachedWidgetSteps, syncHomeWidget } from '../utils/homeWidget';
@@ -139,6 +141,7 @@ interface AppContextValue {
 
   // Google Auth (Silent Cloud Sync)
   authUser: User | null;
+  isPersonalPplActive: boolean;
   authLoading: boolean;
   authBusy: boolean;
   authStatus: string | null;
@@ -321,6 +324,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [moreOpen, setMoreOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const isPersonalPplActive = useMemo(() => isPersonalPplUser(authUser?.email), [authUser?.email]);
   const [authLoading, setAuthLoading] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
   const [authStatus, setAuthStatus] = useState<string | null>(null);
@@ -467,8 +471,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Pull cloud profile before leaving splash so returning users skip Step 2 automatically
         if (!localProfile.onboardingCompleted || !localProfile.athleteName.trim()) {
           await restoreAllFromCloud();
-          if (mounted) await reloadAll();
         }
+        await syncProgramTemplateForEmail(user.email);
+        if (mounted) await reloadAll();
         if (mounted) setAuthLoading(false);
 
         const ping = await verifyConnectivity();
@@ -501,6 +506,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (event === 'SIGNED_IN') {
           setAuthLoading(true);
           const restored = await restoreAllFromCloud();
+          await syncProgramTemplateForEmail(nextUser.email);
           if (mounted) {
             await reloadAll();
             setAuthLoading(false);
@@ -509,17 +515,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
           }
         } else if (mounted) {
-          setAuthLoading(false);
+          const changed = await syncProgramTemplateForEmail(nextUser.email);
+          if (changed && mounted) await reloadAll();
+          if (mounted) setAuthLoading(false);
         }
         if (mounted) {
           await triggerSync();
         }
       } else if (event === 'SIGNED_OUT') {
         oauthResolved = true;
+        const reverted = await syncProgramTemplateForEmail(null);
+        if (reverted && mounted) await reloadAll();
         setAuthLoading(false);
         setSyncStatus(navigator.onLine ? 'ONLINE' : 'OFFLINE (LOCAL)');
         setSyncMessage('Signed out — local storage active');
       } else if (event === 'INITIAL_SESSION' && !nextUser && !hasOAuthCallbackParams) {
+        const reverted = await syncProgramTemplateForEmail(null);
+        if (reverted && mounted) await reloadAll();
         setAuthLoading(false);
       }
     });
@@ -1218,7 +1230,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const dailyStepGoal =
       profile.dailyStepGoal && profile.dailyStepGoal > 0 ? profile.dailyStepGoal : 10000;
 
-    // Derive compact workout split pill ("Push • Next", "Upper • Live", or "Day 1 • Done")
+    // Derive compact workout split pill ("Push A • Next", "Pull A • Live", "Rest", etc.)
     const todayRoutine =
       routines.find((r) => r.dayNumber === profile.currentCycleDay) || routines[0];
     const completedToday = workouts.some(
@@ -1226,13 +1238,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     let workoutSplit = 'ARC 616 • Next';
     if (activeWorkout) {
-      const label = (activeWorkout.routineTitle || `Day ${activeWorkout.dayNumber}`).split(/[—–-]/)[0].trim();
+      const matchedRoutine = routines.find((r) => r.dayNumber === activeWorkout.dayNumber);
+      const label = (
+        matchedRoutine?.shortTitle ||
+        activeWorkout.routineTitle ||
+        `Day ${activeWorkout.dayNumber}`
+      )
+        .split(/[—–-]/)[0]
+        .trim();
       workoutSplit = `${label.slice(0, 12)} • Live`;
     } else if (todayRoutine) {
       const shortLabel = (todayRoutine.shortTitle || todayRoutine.title || `Day ${todayRoutine.dayNumber}`)
         .split(/[—–-]/)[0]
         .trim();
-      workoutSplit = `${shortLabel.slice(0, 12)} • ${completedToday ? 'Done' : 'Next'}`;
+      const isRestDay =
+        todayRoutine.category === 'active_recovery' ||
+        todayRoutine.category === 'complete_recovery' ||
+        todayRoutine.exercises.length === 0;
+      if (isRestDay) {
+        workoutSplit = isPersonalPplActive ? 'Rest' : `${shortLabel.slice(0, 12)}`;
+      } else {
+        workoutSplit = `${shortLabel.slice(0, 12)} • ${completedToday ? 'Done' : 'Next'}`;
+      }
     }
 
     const sig = `${caloriesLeft}|${calorieTarget}|${proteinLeft}|${proteinTarget}|${steps}|${dailyStepGoal}|${workoutSplit}`;
@@ -1254,6 +1281,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeWorkout,
     bodyMetrics,
     cachedStepsLoaded,
+    isPersonalPplActive,
     latestWeightKg,
     needsOnboarding,
     profile,
@@ -1618,6 +1646,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAuthStatus('Restoring your profile…');
       try {
         const restored = await restoreAllFromCloud();
+        await syncProgramTemplateForEmail(user.email);
         await reloadAll();
         if (restored.ok && restored.count > 0) {
           showToast(`Signed in · restored ${restored.count} records`);
@@ -1656,20 +1685,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signOutGoogle();
       setAuthUser(null);
+      const reverted = await syncProgramTemplateForEmail(null);
+      if (reverted) await reloadAll();
       showToast('Signed out — local data kept safely on device');
     } finally {
       setAuthBusy(false);
     }
-  }, [showToast]);
+  }, [reloadAll, showToast]);
 
   const handleRestoreFromCloud = useCallback(async () => {
     const res = await restoreAllFromCloud();
     if (res.ok) {
+      await syncProgramTemplateForEmail(authUser?.email);
       await reloadAll();
       showToast(res.message);
     }
     return { ok: res.ok, message: res.message };
-  }, [reloadAll, showToast]);
+  }, [authUser?.email, reloadAll, showToast]);
 
   const handleExportJSON = useCallback(async () => {
     await exportJSONBackup();
@@ -1724,6 +1756,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     focusMode,
     setFocusMode,
     authUser,
+    isPersonalPplActive,
     authLoading,
     authBusy,
     authStatus,
