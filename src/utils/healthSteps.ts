@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { isNativeAndroidPlatform } from './nativePlatform';
 
 export interface StepMetricsEstimate {
   strideLengthM: number;
@@ -21,11 +21,7 @@ export interface HealthStepsSyncResult {
  * Always returns false cleanly in desktop/mobile Safari, Chrome, and installed PWAs.
  */
 export function isNativeCapacitorApp(): boolean {
-  try {
-    return Capacitor.isNativePlatform();
-  } catch {
-    return false;
-  }
+  return isNativeAndroidPlatform();
 }
 
 /**

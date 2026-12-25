@@ -130,6 +130,8 @@ interface AppContextValue {
   authUser: User | null;
   authLoading: boolean;
   authBusy: boolean;
+  authError: string | null;
+  setAuthError: (msg: string | null) => void;
   guestMode: boolean;
   setGuestMode: (enabled: boolean) => void;
   handleSignInWithGoogle: () => Promise<void>;
@@ -304,6 +306,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
 
   const [isStandalonePWA, setIsStandalonePWA] = useState<boolean>(() => isRunningStandalone());
@@ -1347,13 +1350,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleSignInWithGoogle = useCallback(async () => {
     setAuthBusy(true);
+    setAuthError(null);
     try {
       const { error } = await signInWithGoogle();
       if (error) {
-        showToast(error.message || 'Could not start Google sign-in');
+        const msg = error.message || 'Could not start Google sign-in';
+        setAuthError(msg);
+        showToast(msg);
       }
-    } catch {
-      showToast('Could not connect to Google sign-in');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not connect to Google sign-in';
+      setAuthError(msg);
+      showToast(msg);
     } finally {
       setAuthBusy(false);
     }
@@ -1434,6 +1442,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     authUser,
     authLoading,
     authBusy,
+    authError,
+    setAuthError,
     guestMode,
     setGuestMode,
     handleSignInWithGoogle,

@@ -9,11 +9,13 @@ import {
   calculateGoalDailyCalorieTarget,
   fromDisplayWeight,
 } from '../../services/calculations';
+import { getRuntimePlatformBadge } from '../../utils/nativePlatform';
 
 interface OnboardingGateProps {
   authUser: User | null;
   authLoading: boolean;
   authBusy: boolean;
+  authError: string | null;
   guestMode: boolean;
   onContinueOffline: () => void;
   onGoogleSignIn: () => Promise<void>;
@@ -47,6 +49,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   authUser,
   authLoading,
   authBusy,
+  authError,
   guestMode,
   onContinueOffline,
   onGoogleSignIn,
@@ -55,6 +58,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   onImportBackup,
 }) => {
   const backupInputRef = useRef<HTMLInputElement>(null);
+  const runtimeBadge = useMemo(() => getRuntimePlatformBadge(), []);
 
   const googleSuggestedName = useMemo(() => {
     const meta = authUser?.user_metadata as { full_name?: string; name?: string } | undefined;
@@ -202,17 +206,28 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
               />
             </div>
 
-            {error && (
-              <div className="rounded-xl bg-[#1B1415] border border-[#D95F5F]/40 px-3.5 py-2.5 text-xs text-[#D95F5F]">
-                {error}
+            {(authError || error) && (
+              <div
+                data-testid="oauth-error-banner"
+                className="rounded-xl bg-[#1B1415] border border-[#D95F5F]/40 px-3.5 py-2.5 text-xs text-[#D95F5F] break-words"
+              >
+                {authError || error}
               </div>
             )}
           </div>
         </div>
 
-        <p className="text-[10px] tracking-[0.24em] text-[#838D96]/55 uppercase">
-          ARC 616 · BUILT IN SILENCE
-        </p>
+        <div className="flex flex-col items-center gap-2">
+          <span
+            data-testid="runtime-platform-badge"
+            className="px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium tracking-wide text-[#838D96]"
+          >
+            {runtimeBadge.label}
+          </span>
+          <p className="text-[10px] tracking-[0.24em] text-[#838D96]/55 uppercase">
+            ARC 616 · BUILT IN SILENCE
+          </p>
+        </div>
       </div>
     );
   }

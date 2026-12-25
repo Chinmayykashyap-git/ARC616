@@ -11,6 +11,7 @@ import {
 import { generateUUID, getDB } from '../db/database';
 import { appendSyncLog, getAllTablesForExport, restoreFromTableBundle } from '../db/repository';
 import { supabase } from './supabaseClient';
+import { isNativeAndroidPlatform } from '../utils/nativePlatform';
 
 const REMOTE_TABLE = 'arc616_records';
 
@@ -30,27 +31,78 @@ export interface PingResult {
   message: string;
 }
 
-export async function signInWithGoogle() {
-  if (Capacitor.isNativePlatform()) {
+export interface GoogleSignInResult {
+  error: { message: string } | null;
+  redirectTo: string;
+  isNativeAndroid: boolean;
+}
+
+export async function signInWithGoogle(): Promise<GoogleSignInResult> {
+  const isNativeAndroid = isNativeAndroidPlatform();
+  const redirectTo = isNativeAndroid
+    ? 'arc616://login-callback'
+    : `${window.location.origin}/ARC616/`;
+
+  console.info('[ARC 616 OAuth] Starting Google sign-in', {
+    platform: Capacitor.getPlatform(),
+    isNativePlatform: Capacitor.isNativePlatform(),
+    isNativeAndroid,
+    redirectTo,
+  });
+
+  if (isNativeAndroid) {
     const result = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: 'arc616://login-callback',
+        redirectTo,
         skipBrowserRedirect: true,
       },
     });
-    if (!result.error && result.data?.url) {
-      await Browser.open({ url: result.data.url });
+
+    if (result.error) {
+      return {
+        error: { message: `OAuth error (${redirectTo}): ${result.error.message}` },
+        redirectTo,
+        isNativeAndroid,
+      };
     }
-    return result;
+
+    const oauthUrl = result.data?.url;
+    if (!oauthUrl) {
+      return {
+        error: { message: `Missing OAuth URL from Supabase (redirectTo: ${redirectTo})` },
+        redirectTo,
+        isNativeAndroid,
+      };
+    }
+
+    console.info('[ARC 616 OAuth] Opening native Custom Tab', { redirectTo, oauthUrl });
+    try {
+      await Browser.open({ url: oauthUrl, windowName: '_self' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        error: { message: `Browser.open failed: ${msg}` },
+        redirectTo,
+        isNativeAndroid,
+      };
+    }
+
+    return { error: null, redirectTo, isNativeAndroid };
   }
 
-  return supabase.auth.signInWithOAuth({
+  const webResult = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: `${window.location.origin}/ARC616/`,
+      redirectTo,
     },
   });
+
+  return {
+    error: webResult.error ? { message: webResult.error.message } : null,
+    redirectTo,
+    isNativeAndroid,
+  };
 }
 
 export async function signOutGoogle() {
