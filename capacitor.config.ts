@@ -6,7 +6,13 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#0B0D0F',
   server: {
+    url: 'https://chinmayykashyap-git.github.io/ARC616/',
     androidScheme: 'https',
+    allowNavigation: [
+      'chinmayykashyap-git.github.io',
+      '*.supabase.co',
+      'accounts.google.com',
+    ],
   },
   plugins: {
     SplashScreen: {
