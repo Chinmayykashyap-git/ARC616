@@ -1,34 +1,37 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Pause, Play, RotateCcw, Timer, Wind, X } from 'lucide-react';
+import React from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Pause,
+  Play,
+  SkipForward,
+  Timer,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+
+const DURATION_PRESETS = [60, 90, 120, 180] as const;
 
 function formatSec(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-function getQuietStatusCue(remainingSeconds: number, running: boolean): string {
-  if (!running && remainingSeconds === 0) return 'Go.';
-  if (remainingSeconds <= 3) return 'Go.';
-  if (remainingSeconds <= 15) return 'Eyes up. Next set.';
-  return 'Breathe slow. Recover.';
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
 export const StickyRestTimer: React.FC = () => {
   const {
     restTimer,
     focusMode,
-    startRestTimer,
     adjustRestTimer,
     toggleRestTimerPause,
     stopRestTimer,
     setRestTimerExpanded,
+    setRestTimerDefaultDuration,
+    toggleRestTimerMute,
   } = useApp();
 
-  const [breathingOn, setBreathingOn] = useState(true);
-
-  if (restTimer.remainingSeconds === 0 && !restTimer.expanded) {
+  if (restTimer.remainingSeconds === 0 && !restTimer.expanded && !restTimer.justFinished) {
     return null;
   }
 
@@ -37,171 +40,166 @@ export const StickyRestTimer: React.FC = () => {
       ? Math.min(100, Math.max(0, Math.round((restTimer.remainingSeconds / restTimer.totalSeconds) * 100)))
       : 0;
 
-  const quietCue = getQuietStatusCue(restTimer.remainingSeconds, restTimer.running);
-  const bottomOffsetClass = focusMode ? 'bottom-4' : 'bottom-[4.9rem]';
-
-  // 4s inhale / 4s exhale phase indicator
-  const breathCycleSec = restTimer.remainingSeconds % 8;
-  const breathPhase = breathCycleSec >= 4 ? 'Inhale · 4s' : 'Exhale · 4s';
+  const bottomPositionClass = focusMode
+    ? 'bottom-[calc(16px+env(safe-area-inset-bottom,0px))]'
+    : 'bottom-[calc(76px+env(safe-area-inset-bottom,0px))]';
 
   return (
     <div
-      className={`fixed left-1/2 -translate-x-1/2 ${bottomOffsetClass} z-40 w-[calc(100%-1.5rem)] max-w-md`}
-      style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      data-testid="floating-rest-timer"
+      className={`fixed left-1/2 -translate-x-1/2 ${bottomPositionClass} z-40 w-[calc(100%-1.5rem)] max-w-md`}
     >
-      {!restTimer.expanded ? (
-        <div className="rounded-full bg-obsidian-light border border-white/10 shadow-emerald-glow px-3 py-2 flex items-center justify-between gap-2">
+      <div
+        className={`rounded-2xl bg-[#14181B] border overflow-hidden transition-all duration-200 ${
+          restTimer.justFinished
+            ? 'border-[#9CC8BA] arc-pulse'
+            : 'border-[#1E2328]'
+        }`}
+      >
+        {/* Thin #9CC8BA Progress Bar */}
+        <div className="h-[2.5px] w-full bg-[#1E2328]">
+          <div
+            className="h-full bg-[#9CC8BA] transition-all duration-500 ease-linear"
+            style={{ width: restTimer.justFinished ? '100%' : `${pct}%` }}
+          />
+        </div>
+
+        {/* Compact Floating Row */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
           <button
-            onClick={() => setRestTimerExpanded(true)}
-            className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+            type="button"
+            onClick={() => setRestTimerExpanded(!restTimer.expanded)}
+            className="flex items-center gap-2.5 min-w-0 text-left flex-1"
           >
-            <div className="relative w-10 h-10 rounded-full bg-obsidian/80 border border-mint-glow/35 flex items-center justify-center shrink-0">
-              {breathingOn && restTimer.running && (
-                <span className="breathe-ring absolute inset-0 rounded-full border border-mint-glow/60 pointer-events-none" />
-              )}
-              <Timer className="w-4 h-4 text-mint-glow relative z-10" />
+            <div className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+              <Timer
+                className={`w-4 h-4 ${
+                  restTimer.justFinished ? 'text-[#9CC8BA] animate-pulse' : 'text-[#9CC8BA]'
+                }`}
+                strokeWidth={1.75}
+              />
             </div>
             <div className="min-w-0">
               <div className="flex items-baseline gap-2">
-                <span className="font-mono font-bold text-lg text-white leading-none tabular-nums">
+                <span className="text-lg font-semibold text-white leading-none tabular-nums tracking-[-0.02em]">
                   {formatSec(restTimer.remainingSeconds)}
                 </span>
-                <span className="text-[11px] text-asgard-gold font-medium truncate">{quietCue}</span>
+                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#9CC8BA]">
+                  {restTimer.justFinished
+                    ? 'Next Set'
+                    : restTimer.running
+                    ? 'Rest'
+                    : 'Paused'}
+                </span>
               </div>
-              <div className="text-[10px] text-titanium truncate mt-0.5">{restTimer.label}</div>
+              <div className="text-[11px] text-[#838D96] truncate mt-0.5">{restTimer.label}</div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Compact -15s / +15s / Skip Pills */}
+          <div className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => adjustRestTimer(15)}
-              className="min-w-[44px] min-h-[40px] px-2 rounded-full bg-obsidian/80 border border-mint-glow/20 text-xs font-mono font-semibold text-asgard-gold active:scale-95"
-            >
-              +15s
-            </button>
-            <button
-              onClick={toggleRestTimerPause}
-              className="w-10 h-10 rounded-full bg-obsidian/80 border border-mint-glow/35 flex items-center justify-center text-mint-glow active:scale-95"
-              aria-label={restTimer.running ? 'Pause Rest Timer' : 'Resume Rest Timer'}
-            >
-              {restTimer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={stopRestTimer}
-              className="w-9 h-9 rounded-full bg-obsidian/80 border border-stark-crimson/40 flex items-center justify-center text-rose-300 active:scale-95"
-              aria-label="Stop Rest Timer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setRestTimerExpanded(true)}
-              className="w-7 h-9 flex items-center justify-center text-titanium"
-              aria-label="Expand Timer"
-            >
-              <ChevronUp className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-3xl bg-obsidian-light border border-white/10 shadow-emerald-glow p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[10px] font-mono uppercase text-asgard-gold tracking-[0.2em]">
-                RECOVERY CADENCE
-              </div>
-              <div className="text-xs text-titanium truncate">{restTimer.label}</div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setBreathingOn((v) => !v)}
-                className={`min-h-[36px] px-2.5 rounded-full border text-[11px] font-mono flex items-center gap-1 transition ${
-                  breathingOn
-                    ? 'bg-mint-glow/15 border-mint-glow/50 text-mint-glow'
-                    : 'bg-obsidian/80 border-mint-glow/15 text-titanium'
-                }`}
-              >
-                <Wind className="w-3.5 h-3.5" />
-                {breathingOn ? 'Breathe' : 'Quiet'}
-              </button>
-              <button
-                onClick={() => setRestTimerExpanded(false)}
-                className="w-9 h-9 rounded-full bg-obsidian border border-mint-glow/15 flex items-center justify-center text-titanium"
-                aria-label="Collapse Timer"
-              >
-                <ChevronDown className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Center Breathing Pulse Ring + Monospace Timer */}
-          <div className="relative flex flex-col items-center justify-center py-4">
-            <div className="relative w-36 h-36 flex items-center justify-center">
-              {breathingOn && restTimer.running && (
-                <div className="breathe-ring absolute inset-0 rounded-full bg-mint-glow/10 border-2 border-mint-glow/55 pointer-events-none" />
-              )}
-              <div className="relative z-10 w-28 h-28 rounded-full bg-obsidian/90 border border-mint-glow/25 flex flex-col items-center justify-center">
-                <div className="font-mono font-bold text-3xl text-white tabular-nums tracking-tight">
-                  {formatSec(restTimer.remainingSeconds)}
-                </div>
-                {breathingOn && restTimer.running && (
-                  <div className="text-[10px] font-mono text-mint-glow mt-1">{breathPhase}</div>
-                )}
-              </div>
-            </div>
-
-            <div className="font-display italic text-lg text-asgard-gold mt-2">{quietCue}</div>
-
-            <div className="mt-3 h-1.5 w-full rounded-full bg-obsidian overflow-hidden border border-mint-glow/12">
-              <div
-                className="h-full bg-gradient-to-r from-mint-glow to-asgard-gold transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            {[60, 90, 120, 180].map((sec) => (
-              <button
-                key={sec}
-                onClick={() => startRestTimer(sec, `Quick ${sec}s Rest`)}
-                className="min-h-[42px] rounded-xl bg-obsidian/80 border border-mint-glow/15 font-mono text-xs font-semibold text-titanium-bright active:scale-95"
-              >
-                {sec}s
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            <button
+              type="button"
               onClick={() => adjustRestTimer(-15)}
-              className="min-h-[48px] rounded-2xl bg-doom-emerald/60 border border-mint-glow/15 font-mono text-sm font-bold text-white"
+              className="min-h-[34px] px-2 rounded-full bg-[#1E2328] text-[11px] font-medium text-[#838D96] hover:text-white tabular-nums active:scale-95 transition"
             >
               -15s
             </button>
             <button
-              onClick={toggleRestTimerPause}
-              className="min-h-[48px] rounded-2xl bg-gradient-to-r from-mint-glow to-mint-deep text-ink-dark font-semibold text-xs flex items-center justify-center gap-1"
-            >
-              {restTimer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              {restTimer.running ? 'Pause' : 'Go'}
-            </button>
-            <button
+              type="button"
               onClick={() => adjustRestTimer(15)}
-              className="min-h-[48px] rounded-2xl bg-doom-emerald/60 border border-mint-glow/15 font-mono text-sm font-bold text-asgard-gold"
+              className="min-h-[34px] px-2 rounded-full bg-[#1E2328] text-[11px] font-medium text-[#9CC8BA] tabular-nums active:scale-95 transition"
             >
               +15s
             </button>
             <button
-              onClick={() => startRestTimer(restTimer.totalSeconds || 90, restTimer.label)}
-              className="min-h-[48px] rounded-2xl bg-obsidian/80 border border-mint-glow/15 flex items-center justify-center text-titanium"
-              aria-label="Restart Timer"
+              type="button"
+              onClick={stopRestTimer}
+              data-testid="rest-timer-skip"
+              className="min-h-[34px] px-2.5 rounded-full bg-[#1E2328] text-[11px] font-medium text-white inline-flex items-center gap-1 active:scale-95 transition"
             >
-              <RotateCcw className="w-4 h-4" />
+              <SkipForward className="w-3 h-3 text-[#838D96]" strokeWidth={1.75} />
+              Skip
+            </button>
+            <button
+              type="button"
+              onClick={() => setRestTimerExpanded(!restTimer.expanded)}
+              className="w-7 h-8 flex items-center justify-center text-[#838D96]"
+              aria-label={restTimer.expanded ? 'Collapse rest options' : 'Expand rest options'}
+            >
+              {restTimer.expanded ? (
+                <ChevronDown className="w-4 h-4" />
+              ) : (
+                <ChevronUp className="w-4 h-4" />
+              )}
             </button>
           </div>
         </div>
-      )}
+
+        {/* Expandable Presets (60s / 90s / 120s / 180s), Pause/Resume, and Mute Toggle */}
+        {restTimer.expanded && (
+          <div className="px-3.5 pb-3 pt-2 border-t border-white/[0.05] space-y-2.5">
+            <div className="grid grid-cols-4 gap-1.5">
+              {DURATION_PRESETS.map((sec) => {
+                const active = restTimer.defaultDuration === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setRestTimerDefaultDuration(sec)}
+                    className={`min-h-[34px] rounded-xl text-xs font-medium tabular-nums transition active:scale-95 ${
+                      active
+                        ? 'bg-[#9CC8BA] text-[#0B0D0F] font-semibold'
+                        : 'bg-[#1E2328] text-[#838D96] hover:text-white'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={toggleRestTimerPause}
+                className="flex-1 min-h-[36px] rounded-xl bg-[#1E2328] text-xs font-medium text-white flex items-center justify-center gap-1.5 active:scale-[0.98]"
+              >
+                {restTimer.running ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} /> Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} /> Resume
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleRestTimerMute}
+                data-testid="rest-timer-mute-toggle"
+                className={`min-h-[36px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 active:scale-[0.98] transition ${
+                  restTimer.muted
+                    ? 'bg-[#0B0D0F] border-[#1E2328] text-[#838D96]'
+                    : 'bg-[#1E2328] border-[#9CC8BA]/30 text-[#9CC8BA]'
+                }`}
+              >
+                {restTimer.muted ? (
+                  <>
+                    <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} /> Muted
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Chime On
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

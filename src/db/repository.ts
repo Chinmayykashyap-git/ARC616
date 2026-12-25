@@ -1,7 +1,9 @@
 import {
   ActiveWorkoutState,
+  BodyMeasurement,
   BodyMetric,
   Exercise,
+  LocalProgressPhoto,
   PersonalRecord,
   ProgressPhoto,
   RecoveryEntry,
@@ -20,7 +22,7 @@ import {
 import { generateUUID, getDB } from './database';
 import { SEED_EXERCISES } from '../data/exerciseLibrary';
 import { SEED_ARC616_ROUTINES } from '../data/arc616Program';
-import { calculateEstimated1RM } from '../services/calculations';
+import { calculateEpley1RM } from '../services/calculations';
 
 export interface HydratedState {
   profile: UserProfile | null;
@@ -31,7 +33,9 @@ export interface HydratedState {
   sets: WorkoutSet[];
   personalRecords: PersonalRecord[];
   bodyMetrics: BodyMetric[];
+  bodyMeasurements: BodyMeasurement[];
   progressPhotos: ProgressPhoto[];
+  localProgressPhotos: LocalProgressPhoto[];
   recoveryLog: RecoveryEntry[];
   vitalProfiles: VitalProfile[];
   vitalEntries: VitalEntry[];
@@ -99,7 +103,9 @@ export async function loadAllLocalData(): Promise<HydratedState> {
     sets,
     personalRecords,
     bodyMetrics,
+    bodyMeasurements,
     progressPhotos,
+    localProgressPhotos,
     recoveryLog,
     vitalProfiles,
     vitalEntries,
@@ -115,7 +121,9 @@ export async function loadAllLocalData(): Promise<HydratedState> {
     db.getAll('WORKOUT_SETS'),
     db.getAll('PERSONAL_RECORDS'),
     db.getAll('BODY_METRICS'),
+    db.getAll('BODY_MEASUREMENTS'),
     db.getAll('PROGRESS_PHOTOS'),
+    db.getAll('progressPhotos'),
     db.getAll('RECOVERY_LOG'),
     db.getAll('VITAL_PROFILES'),
     db.getAll('VITAL_ENTRIES'),
@@ -143,9 +151,16 @@ export async function loadAllLocalData(): Promise<HydratedState> {
     bodyMetrics: bodyMetrics
       .filter((m) => !m.deleted)
       .sort((a, b) => a.date.localeCompare(b.date)),
+    bodyMeasurements: bodyMeasurements
+      .filter((m) => !m.deleted)
+      .sort((a, b) => b.date.localeCompare(a.date)),
     progressPhotos: progressPhotos
       .filter((p) => !p.deleted)
       .sort((a, b) => b.date.localeCompare(a.date)),
+    localProgressPhotos: localProgressPhotos.sort((a, b) => {
+      const dateCmp = b.date.localeCompare(a.date);
+      return dateCmp !== 0 ? dateCmp : b.createdAt.localeCompare(a.createdAt);
+    }),
     recoveryLog: recoveryLog
       .filter((r) => !r.deleted)
       .sort((a, b) => a.date.localeCompare(b.date)),
@@ -204,7 +219,9 @@ export async function resetAllAppData(): Promise<void> {
     'ROUTINES',
     'PERSONAL_RECORDS',
     'BODY_METRICS',
+    'BODY_MEASUREMENTS',
     'PROGRESS_PHOTOS',
+    'progressPhotos',
     'RECOVERY_LOG',
     'VITAL_PROFILES',
     'VITAL_ENTRIES',
@@ -291,7 +308,7 @@ export async function commitCompletedWorkout(
   for (const ex of active.exercises) {
     for (const s of ex.sets) {
       if (!s.completed) continue;
-      const e1rm = calculateEstimated1RM(s.weightKg, s.reps);
+      const e1rm = calculateEpley1RM(s.weightKg, s.reps);
       const vol = Math.round(s.weightKg * s.reps * 10) / 10;
       let isPR = false;
 
@@ -539,6 +556,66 @@ export async function deleteProgressPhoto(id: string): Promise<void> {
   await enqueueSync('PROGRESS_PHOTOS', tombstone, 'delete');
 }
 
+/**
+ * Local-only private progress photos — strictly IndexedDB `progressPhotos`.
+ * NEVER enqueued in `sync_queue` or uploaded to Supabase.
+ */
+export async function saveLocalProgressPhoto(
+  photo: Omit<LocalProgressPhoto, 'id' | 'createdAt'> & { id?: string; createdAt?: string }
+): Promise<LocalProgressPhoto> {
+  const db = await getDB();
+  const record: LocalProgressPhoto = {
+    ...photo,
+    id: photo.id || generateUUID(),
+    createdAt: photo.createdAt || new Date().toISOString(),
+  };
+  await db.put('progressPhotos', record);
+  return record;
+}
+
+export async function deleteLocalProgressPhoto(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('progressPhotos', id);
+}
+
+/**
+ * Periodic Body Measurements — persisted in IndexedDB and synced via `public.arc616_records`.
+ */
+export async function saveBodyMeasurement(
+  measurement: Omit<BodyMeasurement, 'id' | 'version' | 'updatedAt'> & {
+    id?: string;
+    version?: number;
+  }
+): Promise<BodyMeasurement> {
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const existing = measurement.id ? await db.get('BODY_MEASUREMENTS', measurement.id) : undefined;
+  const record: BodyMeasurement = {
+    ...measurement,
+    id: existing?.id || measurement.id || generateUUID(),
+    version: (existing?.version || measurement.version || 0) + 1,
+    updatedAt: now,
+    deleted: false,
+  };
+  await db.put('BODY_MEASUREMENTS', record);
+  await enqueueSync('BODY_MEASUREMENTS', record, 'upsert');
+  return record;
+}
+
+export async function deleteBodyMeasurement(id: string): Promise<void> {
+  const db = await getDB();
+  const existing = await db.get('BODY_MEASUREMENTS', id);
+  if (!existing) return;
+  const tombstone: BodyMeasurement = {
+    ...existing,
+    deleted: true,
+    version: (existing.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.put('BODY_MEASUREMENTS', tombstone);
+  await enqueueSync('BODY_MEASUREMENTS', tombstone, 'delete');
+}
+
 export async function saveVitalProfile(
   profile: Omit<VitalProfile, 'id' | 'version' | 'updatedAt' | 'createdAt'> & {
     id?: string;
@@ -653,6 +730,7 @@ export async function getAllTablesForExport() {
       ROUTINES: await db.getAll('ROUTINES'),
       PERSONAL_RECORDS: await db.getAll('PERSONAL_RECORDS'),
       BODY_METRICS: await db.getAll('BODY_METRICS'),
+      BODY_MEASUREMENTS: await db.getAll('BODY_MEASUREMENTS'),
       PROGRESS_PHOTOS: await db.getAll('PROGRESS_PHOTOS'),
       RECOVERY_LOG: await db.getAll('RECOVERY_LOG'),
       VITAL_PROFILES: await db.getAll('VITAL_PROFILES'),
@@ -675,6 +753,7 @@ export async function restoreFromTableBundle(
     'ROUTINES',
     'PERSONAL_RECORDS',
     'BODY_METRICS',
+    'BODY_MEASUREMENTS',
     'PROGRESS_PHOTOS',
     'RECOVERY_LOG',
     'VITAL_PROFILES',

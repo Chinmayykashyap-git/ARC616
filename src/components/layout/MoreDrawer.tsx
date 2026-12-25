@@ -1,10 +1,12 @@
 import React from 'react';
 import {
   Activity,
+  Camera,
   ChevronRight,
   Disc,
   Droplets,
   HeartPulse,
+  Ruler,
   Shield,
   UserCheck,
   Utensils,
@@ -14,9 +16,20 @@ import { useApp } from '../../context/AppContext';
 import { ArcLogo } from '../common/ArcLogo';
 import { SecondaryView } from '../../types';
 import { toDisplayWeight } from '../../services/calculations';
+import { computeWaistToHeightRatio } from '../measurements/MeasurementsSheet';
 
 export const MoreDrawer: React.FC = () => {
-  const { moreOpen, setMoreOpen, setSecondaryView, profile, bodyMetrics, vitalEntries, latestWeightKg } = useApp();
+  const {
+    moreOpen,
+    setMoreOpen,
+    setSecondaryView,
+    profile,
+    bodyMetrics,
+    bodyMeasurements,
+    localProgressPhotos,
+    vitalEntries,
+    latestWeightKg,
+  } = useApp();
 
   if (!moreOpen) return null;
 
@@ -45,6 +58,17 @@ export const MoreDrawer: React.FC = () => {
       ? `${vitalEntries.length} ${vitalEntries.length === 1 ? 'reading' : 'readings'} · Weekly sugar & BP`
       : 'Weekly sugar & BP tracker';
 
+  const photosSubtitle =
+    localProgressPhotos.length > 0
+      ? `${localProgressPhotos.length} ${localProgressPhotos.length === 1 ? 'photo' : 'photos'} · Stored only on device`
+      : 'Private on-device progress photos';
+
+  const latestMeasurement = bodyMeasurements[0];
+  const latestWHtR = computeWaistToHeightRatio(latestMeasurement?.waistCm, profile.heightCm);
+  const measurementsSubtitle = latestWHtR
+    ? `WHtR ${latestWHtR.ratio.toFixed(2)} (${latestWHtR.label}) · ${bodyMeasurements.length} logs`
+    : 'Tape log & waist-to-height ratio';
+
   const openModule = (view: SecondaryView) => {
     setMoreOpen(false);
     setSecondaryView(view);
@@ -67,6 +91,18 @@ export const MoreDrawer: React.FC = () => {
       title: 'Vitals',
       subtitle: vitalsSubtitle,
       icon: <Droplets className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />,
+    },
+    {
+      view: 'photos',
+      title: 'Photos',
+      subtitle: photosSubtitle,
+      icon: <Camera className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />,
+    },
+    {
+      view: 'measurements',
+      title: 'Measurements',
+      subtitle: measurementsSubtitle,
+      icon: <Ruler className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />,
     },
     {
       view: 'anatomy',

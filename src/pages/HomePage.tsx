@@ -23,6 +23,8 @@ import { ProofLedger } from '../components/home/ProofLedger';
 import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
 import { NightLogSheet } from '../components/checkin/NightLogSheet';
 import { ReviewStoryModal, ReviewStoryType } from '../components/review/ReviewStoryModal';
+import { calculateMorningReadiness } from '../utils/readinessScore';
+import { evaluateDeloadNudge } from '../utils/deloadNudge';
 import {
   ACTIVITY_OPTIONS,
   calculateGoalDailyCalorieTarget,
@@ -61,6 +63,7 @@ export const HomePage: React.FC = () => {
   const [checkInFocus, setCheckInFocus] = useState<'weight' | 'steps' | 'calories' | null>(null);
   const [showBmrSheet, setShowBmrSheet] = useState(false);
   const [showNightLog, setShowNightLog] = useState(false);
+  const [showReadinessBreakdown, setShowReadinessBreakdown] = useState(false);
   const [activeReviewStory, setActiveReviewStory] = useState<{
     type: ReviewStoryType;
     yearMonthOverride?: string;
@@ -181,6 +184,39 @@ export const HomePage: React.FC = () => {
     () => getBodyProfile(activeWeightKg, profile.heightCm, bmr),
     [activeWeightKg, bmr, profile.heightCm]
   );
+
+  // Zero-Hardware Morning Readiness Score (0-100)
+  const morningReadiness = useMemo(
+    () =>
+      calculateMorningReadiness({
+        bodyMetrics,
+        workouts,
+        recoveryLog,
+        profile,
+        dailyCalorieTarget: dailyTarget,
+        todayIso: todayLocalIso,
+      }),
+    [bodyMetrics, dailyTarget, profile, recoveryLog, todayLocalIso, workouts]
+  );
+
+  // Automatic 5+ Consecutive Strong Weeks Deload Nudge
+  const deloadNudge = useMemo(() => evaluateDeloadNudge(workouts), [workouts]);
+  const deloadDismissKey = `arc616_deload_nudge_dismissed_${deloadNudge.currentWeekKey}`;
+  const [deloadDismissed, setDeloadDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(deloadDismissKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissDeloadNudge = () => {
+    setDeloadDismissed(true);
+    try {
+      localStorage.setItem(deloadDismissKey, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   const restingPct = tdee > 0 ? Math.min(100, Math.round((bmr / tdee) * 100)) : 75;
   const activityPct = Math.max(0, 100 - restingPct);
@@ -375,6 +411,29 @@ export const HomePage: React.FC = () => {
         </div>
       )}
 
+      {/* Automatic 5+ Strong Weeks Deload Nudge */}
+      {deloadNudge.shouldNudge && !deloadDismissed && (
+        <div
+          data-testid="deload-nudge-banner"
+          className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3 flex items-start justify-between gap-3"
+        >
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-[10px] tracking-[0.18em] uppercase text-[#9CC8BA]">
+              DELOAD NUDGE · {deloadNudge.consecutiveStrongWeeks} WEEKS
+            </div>
+            <p className="text-xs text-[#F2F4F5]/90 leading-relaxed">{deloadNudge.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={dismissDeloadNudge}
+            aria-label="Dismiss Deload Nudge"
+            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+          >
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
       {/* Active Workout Resume Row */}
       {activeWorkout && (
         <button
@@ -451,6 +510,98 @@ export const HomePage: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Zero-Hardware Morning Readiness Card (0-100 Circular SVG Ring) */}
+      {(() => {
+        const radius = 25;
+        const circumference = 2 * Math.PI * radius;
+        const strokeOffset = circumference * (1 - morningReadiness.score / 100);
+        const statusStyle =
+          morningReadiness.status === 'Optimal'
+            ? 'bg-[#9CC8BA]/15 text-[#9CC8BA] border-[#9CC8BA]/35'
+            : morningReadiness.status === 'Recover'
+            ? 'bg-[#D95F5F]/15 text-[#D95F5F] border-[#D95F5F]/35'
+            : 'bg-[#1E2328] text-[#F2F4F5] border-white/10';
+        return (
+          <div
+            role="button"
+            tabIndex={0}
+            data-testid="morning-readiness-card"
+            onClick={() => setShowReadinessBreakdown((v) => !v)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setShowReadinessBreakdown((v) => !v);
+              }
+            }}
+            className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3 cursor-pointer active:scale-[0.99] transition-transform duration-100"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+                <svg className="w-14 h-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
+                  <circle
+                    cx="30"
+                    cy="30"
+                    r={radius}
+                    fill="none"
+                    stroke="#1E2328"
+                    strokeWidth="4.5"
+                  />
+                  <circle
+                    cx="30"
+                    cy="30"
+                    r={radius}
+                    fill="none"
+                    stroke={morningReadiness.status === 'Recover' ? '#D95F5F' : '#9CC8BA'}
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeOffset}
+                  />
+                </svg>
+                <span className="absolute text-sm font-semibold text-white tabular-nums">
+                  {morningReadiness.score}
+                </span>
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-medium tracking-[0.18em] uppercase text-[#838D96]">
+                    MORNING READINESS
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${statusStyle}`}>
+                    {morningReadiness.status}
+                  </span>
+                </div>
+                <p className="text-xs text-[#F2F4F5] leading-snug">{morningReadiness.actionLine}</p>
+              </div>
+            </div>
+
+            {showReadinessBreakdown && (
+              <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/[0.05] tabular-nums">
+                <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Sleep 35%</div>
+                  <div className="text-sm font-semibold text-white mt-0.5">
+                    {morningReadiness.breakdown.sleep}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Strain 35%</div>
+                  <div className="text-sm font-semibold text-white mt-0.5">
+                    {morningReadiness.breakdown.strain}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Fuel 30%</div>
+                  <div className="text-sm font-semibold text-[#9CC8BA] mt-0.5">
+                    {morningReadiness.breakdown.fuel}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 4 Dark Circular Quick-Action Buttons (#1E2328) */}
       <div className="grid grid-cols-4 gap-2 pt-0.5">

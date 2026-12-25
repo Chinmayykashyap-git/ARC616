@@ -1,8 +1,10 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import {
   ActiveWorkoutState,
+  BodyMeasurement,
   BodyMetric,
   Exercise,
+  LocalProgressPhoto,
   PersonalRecord,
   ProgressPhoto,
   RecoveryEntry,
@@ -51,9 +53,19 @@ export interface Arc616DB extends DBSchema {
     value: BodyMetric;
     indexes: { 'by-date': string };
   };
+  BODY_MEASUREMENTS: {
+    key: string;
+    value: BodyMeasurement;
+    indexes: { 'by-date': string };
+  };
   PROGRESS_PHOTOS: {
     key: string;
     value: ProgressPhoto;
+    indexes: { 'by-date': string };
+  };
+  progressPhotos: {
+    key: string;
+    value: LocalProgressPhoto;
     indexes: { 'by-date': string };
   };
   RECOVERY_LOG: {
@@ -94,7 +106,7 @@ export interface Arc616DB extends DBSchema {
 }
 
 const DB_NAME = 'arc616-command-centre-v1';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<Arc616DB>> | null = null;
 
@@ -130,8 +142,16 @@ export function getDB(): Promise<IDBPDatabase<Arc616DB>> {
           const store = db.createObjectStore('BODY_METRICS', { keyPath: 'id' });
           store.createIndex('by-date', 'date');
         }
+        if (!db.objectStoreNames.contains('BODY_MEASUREMENTS')) {
+          const store = db.createObjectStore('BODY_MEASUREMENTS', { keyPath: 'id' });
+          store.createIndex('by-date', 'date');
+        }
         if (!db.objectStoreNames.contains('PROGRESS_PHOTOS')) {
           const store = db.createObjectStore('PROGRESS_PHOTOS', { keyPath: 'id' });
+          store.createIndex('by-date', 'date');
+        }
+        if (!db.objectStoreNames.contains('progressPhotos')) {
+          const store = db.createObjectStore('progressPhotos', { keyPath: 'id' });
           store.createIndex('by-date', 'date');
         }
         if (!db.objectStoreNames.contains('RECOVERY_LOG')) {

@@ -33,6 +33,7 @@ export type SyncTableName =
   | 'ROUTINES'
   | 'PERSONAL_RECORDS'
   | 'BODY_METRICS'
+  | 'BODY_MEASUREMENTS'
   | 'PROGRESS_PHOTOS'
   | 'RECOVERY_LOG'
   | 'SYNC_LOG'
@@ -277,6 +278,32 @@ export interface BodyMetric extends SyncEntity {
   notes?: string;
 }
 
+export interface BodyMeasurement extends SyncEntity {
+  date: string; // YYYY-MM-DD
+  waistCm?: number;
+  chestCm?: number;
+  armsCm?: number;
+  thighsCm?: number;
+  hipsCm?: number;
+  notes?: string;
+}
+
+export type PhotoTag = 'Front' | 'Side' | 'Back';
+
+/**
+ * 100% Local-only private progress photo stored strictly in IndexedDB `progressPhotos`.
+ * Never synced to Supabase or any external server.
+ */
+export interface LocalProgressPhoto {
+  id: string;
+  date: string; // YYYY-MM-DD
+  weightKg?: number;
+  tag: PhotoTag;
+  note?: string;
+  dataUrl: string; // Compressed JPEG (max 1080px wide, quality 0.8)
+  createdAt: string;
+}
+
 export interface ProgressPhoto extends SyncEntity {
   date: string;
   pose: 'front' | 'side' | 'back' | 'arms_double_bicep';
@@ -369,6 +396,8 @@ export type SecondaryView =
   | 'armoury'
   | 'meals'
   | 'vitals'
+  | 'photos'
+  | 'measurements'
   | 'recovery'
   | 'profile'
   | 'plates';

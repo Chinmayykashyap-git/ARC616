@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, ChevronRight, Sparkles, Utensils } from 'lucide-react';
+import { CalendarDays, ChevronRight, Ruler, Sparkles, Utensils } from 'lucide-react';
 import {
   Bar,
   ComposedChart,
@@ -21,6 +21,7 @@ import { PhysiqueComparisonView } from '../components/comparisons/PhysiqueCompar
 import { ArmBalanceComparison } from '../components/comparisons/ArmBalanceComparison';
 import { DayOneMirrorCard } from '../components/comparisons/DayOneMirrorCard';
 import { ProofLedger } from '../components/home/ProofLedger';
+import { computeWaistToHeightRatio } from '../components/measurements/MeasurementsSheet';
 import {
   calculateBMR,
   calculateTDEE,
@@ -41,6 +42,7 @@ export const AnalyticsPage: React.FC = () => {
     sets,
     personalRecords,
     bodyMetrics,
+    bodyMeasurements,
     recoveryLog,
     latestWeightKg,
     setSecondaryView,
@@ -412,6 +414,52 @@ export const AnalyticsPage: React.FC = () => {
             bodyMetrics={bodyMetrics}
             personalRecords={personalRecords}
           />
+          {(() => {
+            const latestM = bodyMeasurements[0];
+            const prevM = bodyMeasurements[1];
+            const whtr = computeWaistToHeightRatio(latestM?.waistCm, profile.heightCm);
+            const waistDelta =
+              latestM?.waistCm && prevM?.waistCm
+                ? Math.round((latestM.waistCm - prevM.waistCm) * 10) / 10
+                : null;
+            return (
+              <button
+                type="button"
+                onClick={() => setSecondaryView('measurements')}
+                data-testid="analytics-measurements-card"
+                className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
+                    <Ruler className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+                      BODY MEASUREMENTS & WHtR
+                    </div>
+                    <div className="text-sm font-semibold text-white tabular-nums mt-0.5 flex flex-wrap items-center gap-1.5">
+                      {whtr ? (
+                        <>
+                          <span>WHtR {whtr.ratio.toFixed(2)}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] font-medium text-[#9CC8BA]">
+                            {whtr.label}
+                          </span>
+                          {waistDelta !== null && (
+                            <span className="text-xs font-medium text-[#9CC8BA]">
+                              ({waistDelta > 0 ? `+${waistDelta.toFixed(1)}` : waistDelta.toFixed(1)} cm)
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span>Log waist, chest, arms & thighs</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+              </button>
+            );
+          })()}
           <PhysiqueComparisonView metrics={bodyMetrics} />
           <button
             type="button"

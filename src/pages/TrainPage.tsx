@@ -19,10 +19,11 @@ import {
 import { useApp } from '../context/AppContext';
 import { SetType, WorkoutSet } from '../types';
 import {
-  calculateEstimated1RM,
+  calculateEpley1RM,
   getPreviousExerciseDelta,
   getTargetMusclesForDay,
 } from '../services/calculations';
+import { evaluateDeloadNudge } from '../utils/deloadNudge';
 import { SessionComparisonBadge } from '../components/comparisons/SessionComparisonBadge';
 import { PlateLoaderSVG } from '../components/diagrams/PlateLoaderSVG';
 import { DailyTargetMuscleCard } from '../components/diagrams/DailyTargetMuscleCard';
@@ -155,9 +156,12 @@ const SwipeSetRow: React.FC<SwipeSetRowProps> = ({ setItem, isActiveRow, pulseBa
             >
               {setItem.weightKg} kg × {setItem.reps} reps
             </span>
-            {pulseBadge && (
-              <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[#9CC8BA] text-[10px] font-semibold tabular-nums">
-                {pulseBadge}
+            {(pulseBadge || setItem.isPR) && (
+              <span
+                data-testid={`set-pr-badge-${setItem.setNumber}`}
+                className="px-2 py-0.5 rounded-full bg-[#9CC8BA]/15 border border-[#9CC8BA]/35 text-[#9CC8BA] text-[10px] font-semibold tabular-nums"
+              >
+                {pulseBadge || 'NEW PR'}
               </span>
             )}
           </button>
@@ -311,6 +315,25 @@ export const TrainPage: React.FC = () => {
     profile.sex === 'Female' ? 'light_tone' : 'arc616'
   );
 
+  // Automatic 5+ Strong Weeks Deload Nudge
+  const deloadNudge = useMemo(() => evaluateDeloadNudge(workouts), [workouts]);
+  const deloadDismissKey = `arc616_deload_nudge_dismissed_${deloadNudge.currentWeekKey}`;
+  const [deloadDismissed, setDeloadDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(deloadDismissKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissDeloadNudge = () => {
+    setDeloadDismissed(true);
+    try {
+      localStorage.setItem(deloadDismissKey, '1');
+    } catch {
+      // ignore
+    }
+  };
+
   // Live 1-second workout stopwatch
   useEffect(() => {
     if (!activeWorkout) return;
@@ -322,27 +345,58 @@ export const TrainPage: React.FC = () => {
   const triggerSetUpdateWithFeedback = (
     exIdx: number,
     setObj: WorkoutSet,
-    patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'rir' | 'setType' | 'completed' | 'notes'>>
+    patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'rir' | 'setType' | 'completed' | 'isPR' | 'notes'>>
   ) => {
     const completingNow = patch.completed === true && !setObj.completed;
-    updateSetField(exIdx, setObj.id, patch);
 
-    if (!completingNow || !activeWorkout) return;
+    if (!completingNow || !activeWorkout) {
+      updateSetField(exIdx, setObj.id, patch);
+      return;
+    }
 
     const ex = activeWorkout.exercises[exIdx];
     const nextW = patch.weightKg ?? setObj.weightKg;
     const nextR = patch.reps ?? setObj.reps;
-    const e1rm = calculateEstimated1RM(nextW, nextR);
+    // Epley 1RM formula: weight * (1 + reps / 30)
+    const e1rm = calculateEpley1RM(nextW, nextR);
 
-    const existingBestPR = personalRecords
-      .filter((p) => p.exerciseId === ex.exerciseId)
-      .reduce((max, p) => Math.max(max, p.estimated1RM), 0);
+    // Historical best Epley 1RM across PersonalRecords, completed historical WorkoutSets, and earlier sets in this workout
+    const prRecordBest = personalRecords
+      .filter((p) => !p.deleted && p.exerciseId === ex.exerciseId)
+      .reduce((max, p) => Math.max(max, calculateEpley1RM(p.weightKg, p.reps), p.estimated1RM), 0);
 
-    const prevDelta = getPreviousExerciseDelta(ex.exerciseId, [{ ...setObj, weightKg: nextW, reps: nextR, completed: true }], sets, workouts, activeWorkout.workoutId);
+    const historicalSetBest = sets
+      .filter(
+        (s) =>
+          !s.deleted &&
+          s.completed &&
+          s.setType !== 'warmup' &&
+          s.exerciseId === ex.exerciseId &&
+          s.workoutId !== activeWorkout.workoutId
+      )
+      .reduce((max, s) => Math.max(max, calculateEpley1RM(s.weightKg, s.reps)), 0);
+
+    const earlierActiveSetBest = ex.sets
+      .filter((s) => s.id !== setObj.id && s.completed && s.setType !== 'warmup')
+      .reduce((max, s) => Math.max(max, calculateEpley1RM(s.weightKg, s.reps)), 0);
+
+    const historicalBestE1RM = Math.max(prRecordBest, historicalSetBest, earlierActiveSetBest);
+    const isWorkingSet = setObj.setType !== 'warmup' && nextW > 0 && nextR > 0;
+    const isNewPR = isWorkingSet && historicalBestE1RM > 0 && e1rm > historicalBestE1RM;
+
+    updateSetField(exIdx, setObj.id, { ...patch, isPR: isNewPR });
+
+    const prevDelta = getPreviousExerciseDelta(
+      ex.exerciseId,
+      [{ ...setObj, weightKg: nextW, reps: nextR, completed: true }],
+      sets,
+      workouts,
+      activeWorkout.workoutId
+    );
 
     let badge: string | null = null;
     let isPRBeat = false;
-    if (setObj.setType !== 'warmup' && existingBestPR > 0 && e1rm > existingBestPR) {
+    if (isNewPR) {
       badge = 'NEW PR';
       isPRBeat = true;
     } else if (prevDelta.hasPrevious && prevDelta.weightDelta > 0) {
@@ -363,7 +417,7 @@ export const TrainPage: React.FC = () => {
             delete copy[setObj.id];
             return copy;
           });
-        }, 2200);
+        }, 2800);
       }
     } else {
       triggerHaptic(10);
@@ -427,6 +481,29 @@ export const TrainPage: React.FC = () => {
   if (!activeWorkout) {
     return (
       <div className="space-y-4">
+        {/* Automatic 5+ Strong Weeks Deload Nudge */}
+        {deloadNudge.shouldNudge && !deloadDismissed && (
+          <div
+            data-testid="train-deload-nudge-banner"
+            className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3 flex items-start justify-between gap-3"
+          >
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-[10px] tracking-[0.18em] uppercase text-[#9CC8BA]">
+                DELOAD NUDGE · {deloadNudge.consecutiveStrongWeeks} WEEKS
+              </div>
+              <p className="text-xs text-[#F2F4F5]/90 leading-relaxed">{deloadNudge.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissDeloadNudge}
+              aria-label="Dismiss Deload Nudge"
+              className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
+
         {/* Collapsible Target Muscles Preview for Today's Scheduled Session */}
         <DailyTargetMuscleCard
           title="Target Muscles"
@@ -958,7 +1035,7 @@ export const TrainPage: React.FC = () => {
               restTimer.remainingSeconds > 0
                 ? setRestTimerExpanded(true)
                 : startRestTimer(
-                    activeWorkout.programMode === 'light_tone' ? 45 : 90,
+                    activeWorkout.programMode === 'light_tone' ? 45 : restTimer.defaultDuration || 90,
                     activeWorkout.programMode === 'light_tone' ? 'Steady Rest' : 'Rest Period'
                   )
             }
@@ -973,7 +1050,7 @@ export const TrainPage: React.FC = () => {
               ? `Rest: ${formatRestCompact(restTimer.remainingSeconds)}`
               : activeWorkout.programMode === 'light_tone'
               ? 'Rest 45s'
-              : 'Rest'}
+              : `Rest ${restTimer.defaultDuration || 90}s`}
           </button>
         </div>
 

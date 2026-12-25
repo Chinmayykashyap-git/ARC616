@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Flame,
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -13,11 +16,13 @@ import { useApp } from '../../context/AppContext';
 import { generateUUID } from '../../db/database';
 import {
   calculateBMR,
+  calculateGoalDailyCalorieTarget,
   calculateTDEE,
   getActiveStepTarget,
   getAutoAdjustedCalorieTarget,
 } from '../../services/calculations';
 import { generateDayVerdict } from '../../services/reviewEngine';
+import { getProteinGapSuggestions, ProteinGapSuggestion } from '../../utils/proteinGap';
 import {
   INDIAN_MEAL_PRESETS,
   IndianMealPreset,
@@ -101,10 +106,40 @@ export const MealsView: React.FC = () => {
   const [customC, setCustomC] = useState('');
   const [customF, setCustomF] = useState('');
   const [customCat, setCustomCat] = useState<MealPresetCategory>('Staples');
+  const [proteinGapOpen, setProteinGapOpen] = useState(true);
 
   const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
   const calorieCeiling = getAutoAdjustedCalorieTarget(profile, activeWeightKg);
   const proteinTarget = profile.proteinTargetMin || 150;
+
+  const goalPlan = useMemo(
+    () =>
+      calculateGoalDailyCalorieTarget({
+        weightKg: activeWeightKg,
+        heightCm: profile.heightCm,
+        age: profile.age || 25,
+        sex: profile.sex === 'Female' ? 'Female' : 'Male',
+        activityLevel: profile.activityLevel || 'moderate',
+        targetWeightKg: profile.targetWeightKg,
+        targetDate: profile.targetDate,
+        todayIso,
+        customDailyCalorieGoal: profile.dailyCalorieTarget,
+        useCustomOverride: profile.useCustomCalorieTarget,
+      }),
+    [
+      activeWeightKg,
+      profile.activityLevel,
+      profile.age,
+      profile.dailyCalorieTarget,
+      profile.heightCm,
+      profile.sex,
+      profile.targetDate,
+      profile.targetWeightKg,
+      profile.useCustomCalorieTarget,
+      todayIso,
+    ]
+  );
+  const effectiveCalorieTarget = goalPlan.dailyTarget > 0 ? goalPlan.dailyTarget : calorieCeiling;
 
   const bmr = useMemo(
     () =>
@@ -138,6 +173,29 @@ export const MealsView: React.FC = () => {
     () => [...customPresets, ...INDIAN_MEAL_PRESETS],
     [customPresets]
   );
+
+  const remainingCalories = Math.max(0, effectiveCalorieTarget - totals.calories);
+  const remainingProtein = Math.max(0, proteinTarget - totals.protein);
+
+  const proteinGapSuggestions = useMemo(
+    () => getProteinGapSuggestions(allMealPresets, remainingCalories, remainingProtein),
+    [allMealPresets, remainingCalories, remainingProtein]
+  );
+
+  const handleLogGapSuggestion = async (suggestion: ProteinGapSuggestion) => {
+    const created: LoggedMeal = {
+      id: generateUUID(),
+      mealNumber: meals.length + 1,
+      name: suggestion.name,
+      calories: suggestion.calories,
+      protein: suggestion.proteinG,
+      carbs: suggestion.carbsG,
+      fat: suggestion.fatsG,
+      loggedAt: new Date().toISOString(),
+    };
+    await commitMeals([...meals, created]);
+    showToast(`Logged ${suggestion.name}`);
+  };
 
   const visibleMealPresets = useMemo(() => {
     const q = mealQuery.trim().toLowerCase();
@@ -313,7 +371,7 @@ export const MealsView: React.FC = () => {
               DAILY NUTRITION
             </div>
             <div className="text-xs text-[#838D96] tabular-nums mt-0.5">
-              Target {calorieCeiling > 0 ? `${calorieCeiling} kcal` : 'Custom'} · {proteinTarget}g P
+              Target {effectiveCalorieTarget > 0 ? `${effectiveCalorieTarget} kcal` : 'Custom'} · {proteinTarget}g P
             </div>
           </div>
 
@@ -390,6 +448,62 @@ export const MealsView: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {/* Collapsible "What Should I Eat?" Protein Gap Filler */}
+        {remainingProtein > 0 && proteinGapSuggestions.length > 0 && (
+          <div
+            data-testid="protein-gap-filler"
+            className="pt-3 border-t border-white/[0.05] space-y-2.5"
+          >
+            <button
+              type="button"
+              onClick={() => setProteinGapOpen((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 text-left"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-white">Fill Protein Gap</span>
+                  <span className="text-[11px] text-[#838D96] ml-2 tabular-nums">
+                    {remainingProtein}g P left · {remainingCalories} kcal budget
+                  </span>
+                </div>
+              </div>
+              {proteinGapOpen ? (
+                <ChevronUp className="w-4 h-4 text-[#838D96] shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#838D96] shrink-0" />
+              )}
+            </button>
+
+            {proteinGapOpen && (
+              <div className="space-y-1.5">
+                {proteinGapSuggestions.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] px-3 py-2 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-white truncate">{item.name}</div>
+                      <div className="text-[11px] text-[#838D96] tabular-nums mt-0.5">
+                        <span className="text-[#9CC8BA] font-medium">+{item.proteinG}g P</span> ·{' '}
+                        {item.calories} kcal · {item.efficiencyLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleLogGapSuggestion(item)}
+                      data-testid={`log-protein-suggestion-${item.id}`}
+                      className="min-h-[34px] px-3 rounded-full bg-[#1E2328] border border-[#9CC8BA]/35 text-[11px] font-semibold text-[#9CC8BA] shrink-0 active:scale-95 transition"
+                    >
+                      + Log
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* "+ Add Meal" Button & Inline Form */}

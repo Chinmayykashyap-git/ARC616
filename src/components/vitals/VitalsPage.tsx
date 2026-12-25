@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Check,
+  Copy,
+  Download,
   Droplets,
   HeartPulse,
   Pencil,
   Plus,
+  Share2,
   Trash2,
   UserPlus,
   X,
@@ -33,6 +36,11 @@ import {
   SWEETS_FREQUENCY_OPTIONS,
   VitalTone,
 } from '../../utils/vitalsVerdict';
+import {
+  buildFourWeekVitalsSummary,
+  downloadVitalsSummaryPng,
+  formatWhatsAppVitalsText,
+} from '../../utils/vitalsReport';
 
 function tonePillClass(tone: VitalTone): string {
   switch (tone) {
@@ -136,6 +144,7 @@ export const VitalsPage: React.FC = () => {
 
   // Sugar chart filter so Fasting and PP readings never mix
   const [chartSugarFilter, setChartSugarFilter] = useState<SugarReadingType>('fasting');
+  const [showShareSheet, setShowShareSheet] = useState(false);
 
   const entriesForProfile = useMemo(
     () =>
@@ -144,6 +153,48 @@ export const VitalsPage: React.FC = () => {
         : [],
     [activeProfile, vitalEntries]
   );
+
+  const fourWeekSummary = useMemo(
+    () => (activeProfile ? buildFourWeekVitalsSummary(activeProfile, entriesForProfile) : null),
+    [activeProfile, entriesForProfile]
+  );
+
+  const handleCopyWhatsAppReport = async () => {
+    if (!fourWeekSummary) return;
+    const text = formatWhatsAppVitalsText(fourWeekSummary);
+    const title = `ARC 616 — ${fourWeekSummary.profile.name}'s 4-Week Vitals`;
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Copied');
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+      showToast('Copied');
+    }
+  };
+
+  const handleDownloadSummaryPng = async () => {
+    if (!fourWeekSummary) return;
+    await downloadVitalsSummaryPng(fourWeekSummary);
+    showToast('Summary PNG saved');
+  };
 
   // Clear highlight when switching person
   useEffect(() => {
@@ -383,27 +434,39 @@ export const VitalsPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Selected Person Age · Weight · Gender Chip (Tappable to edit only this VitalProfile) */}
+        {/* Selected Person Age · Weight · Gender Chip + Share Report Button */}
         {activeProfile && (
-          <button
-            type="button"
-            onClick={openEditPersonModal}
-            data-testid="edit-vital-person-chip"
-            className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100"
-          >
-            <div className="min-w-0">
-              <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-                TRACKING PROFILE
+          <div className="flex items-stretch gap-2">
+            <button
+              type="button"
+              onClick={openEditPersonModal}
+              data-testid="edit-vital-person-chip"
+              className="flex-1 min-w-0 rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100"
+            >
+              <div className="min-w-0">
+                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+                  TRACKING PROFILE
+                </div>
+                <div className="text-xs text-[#F2F4F5] font-medium tabular-nums truncate mt-0.5">
+                  {activeProfile.name} · {activeProfile.age} yrs · {activeProfile.weightKg} kg ·{' '}
+                  {formatGenderLabel(activeProfile.gender)}
+                </div>
               </div>
-              <div className="text-xs text-[#F2F4F5] font-medium tabular-nums mt-0.5">
-                {activeProfile.name} · {activeProfile.age} yrs · {activeProfile.weightKg} kg ·{' '}
-                {formatGenderLabel(activeProfile.gender)}
-              </div>
-            </div>
-            <span className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0">
-              <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </span>
-          </button>
+              <span className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0">
+                <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowShareSheet(true)}
+              data-testid="vitals-share-report-btn"
+              className="px-3.5 rounded-2xl bg-[#14181B] border border-[#9CC8BA]/30 text-xs font-medium text-[#9CC8BA] inline-flex flex-col items-center justify-center gap-0.5 shrink-0 active:scale-[0.98] transition-transform duration-100"
+            >
+              <Share2 className="w-4 h-4" strokeWidth={1.75} />
+              <span className="text-[10px] leading-none">Share Report</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -878,6 +941,132 @@ export const VitalsPage: React.FC = () => {
       <p className="pt-2 text-center text-[11px] text-[#838D96]/70">
         For personal tracking only — not a medical diagnosis.
       </p>
+
+      {/* Doctor & WhatsApp Ready 4-Week Share Report Sheet */}
+      {showShareSheet && fourWeekSummary && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share 4-Week Vitals Report"
+          onClick={() => setShowShareSheet(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4 view-transition"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] tracking-[0.18em] uppercase text-[#9CC8BA]">
+                  4-WEEK REPORT · {fourWeekSummary.windowLabel}
+                </div>
+                <h3 className="text-lg font-semibold text-white mt-0.5">
+                  Doctor & WhatsApp Summary
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShareSheet(false)}
+                className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96]"
+                aria-label="Close Share Report"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#0B0D0F] border border-[#1E2328] p-4 space-y-3 text-xs tabular-nums">
+              <div className="flex items-center justify-between border-b border-white/[0.05] pb-2.5">
+                <span className="font-semibold text-white">{fourWeekSummary.profile.name}</span>
+                <span className="text-[#838D96]">
+                  {fourWeekSummary.profile.age} yrs · {fourWeekSummary.profile.weightKg} kg ·{' '}
+                  {formatGenderLabel(fourWeekSummary.profile.gender)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-[#14181B] border border-[#1E2328] p-2.5">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">
+                    Fasting Avg
+                  </div>
+                  <div className="text-base font-semibold text-white mt-0.5">
+                    {fourWeekSummary.fasting.avg !== null
+                      ? `${fourWeekSummary.fasting.avg} mg/dL`
+                      : '—'}
+                  </div>
+                  <div className="text-[10px] text-[#9CC8BA] mt-0.5">
+                    {fourWeekSummary.fasting.latest !== null
+                      ? `Latest ${fourWeekSummary.fasting.latest} ${fourWeekSummary.fasting.trend}`
+                      : 'No logs'}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#14181B] border border-[#1E2328] p-2.5">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">
+                    Post-Meal Avg
+                  </div>
+                  <div className="text-base font-semibold text-white mt-0.5">
+                    {fourWeekSummary.postMeal.avg !== null
+                      ? `${fourWeekSummary.postMeal.avg} mg/dL`
+                      : '—'}
+                  </div>
+                  <div className="text-[10px] text-[#9CC8BA] mt-0.5">
+                    {fourWeekSummary.postMeal.latest !== null
+                      ? `Latest ${fourWeekSummary.postMeal.latest} ${fourWeekSummary.postMeal.trend}`
+                      : 'No logs'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#14181B] border border-[#1E2328] p-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">
+                    Blood Pressure Avg
+                  </div>
+                  <div className="text-base font-semibold text-white mt-0.5">
+                    {fourWeekSummary.bp.avgSystolic !== null && fourWeekSummary.bp.avgDiastolic !== null
+                      ? `${fourWeekSummary.bp.avgSystolic}/${fourWeekSummary.bp.avgDiastolic} mmHg`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="text-right text-[10px] text-[#9CC8BA]">
+                  {fourWeekSummary.bp.latestSystolic !== null &&
+                  fourWeekSummary.bp.latestDiastolic !== null
+                    ? `Latest ${fourWeekSummary.bp.latestSystolic}/${fourWeekSummary.bp.latestDiastolic} ${fourWeekSummary.bp.trend}`
+                    : 'No BP logs'}
+                </div>
+              </div>
+
+              <div className="text-[11px] text-[#838D96]">
+                <strong className="text-[#F2F4F5] font-medium">Sweets / Halwa / Kheer:</strong>{' '}
+                {fourWeekSummary.sweetsContext}
+              </div>
+
+              <div className="text-[10px] text-[#838D96]/75 pt-1 border-t border-white/[0.05]">
+                {fourWeekSummary.disclaimer}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                onClick={handleCopyWhatsAppReport}
+                data-testid="copy-whatsapp-vitals-btn"
+                className="w-full min-h-[46px] rounded-xl bg-[#9CC8BA] text-[#0B0D0F] font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100"
+              >
+                <Copy className="w-4 h-4" strokeWidth={2} /> Copy WhatsApp Text
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadSummaryPng}
+                data-testid="save-vitals-png-btn"
+                className="w-full min-h-[46px] rounded-xl bg-[#1E2328] border border-white/[0.06] text-white font-medium text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100"
+              >
+                <Download className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} /> Save Summary PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Isolated Add / Edit Vital Profile Bottom Sheet (NEVER modifies main USER_PROFILE) */}
       {personModalMode && (

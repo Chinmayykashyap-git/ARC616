@@ -3,8 +3,10 @@ import type { User } from '@supabase/supabase-js';
 import {
   ActiveWorkoutExercise,
   ActiveWorkoutState,
+  BodyMeasurement,
   BodyMetric,
   Exercise,
+  LocalProgressPhoto,
   NavTab,
   PersonalRecord,
   ProgressPhoto,
@@ -25,7 +27,9 @@ import {
 import {
   commitCompletedWorkout,
   completeOnboardingProfile,
+  deleteBodyMeasurement,
   deleteBodyMetric,
+  deleteLocalProgressPhoto,
   deleteProgressPhoto,
   deleteVitalEntry,
   deleteVitalProfile,
@@ -33,8 +37,10 @@ import {
   loadAllLocalData,
   persistActiveWorkout,
   resetAllAppData,
+  saveBodyMeasurement,
   saveBodyMetric,
   saveExercise,
+  saveLocalProgressPhoto,
   saveProfile,
   saveProgressPhoto,
   saveRecoveryEntry,
@@ -58,7 +64,7 @@ import {
   verifyConnectivity,
 } from '../services/syncEngine';
 import { supabase } from '../services/supabaseClient';
-import { calculateEstimated1RM, computeActiveStreak } from '../services/calculations';
+import { calculateEpley1RM, computeActiveStreak } from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
@@ -74,6 +80,9 @@ export interface RestTimerState {
   totalSeconds: number;
   label: string;
   expanded: boolean;
+  justFinished: boolean;
+  defaultDuration: number;
+  muted: boolean;
 }
 
 export interface CompletedSummaryData {
@@ -94,7 +103,9 @@ interface AppContextValue {
   sets: WorkoutSet[];
   personalRecords: PersonalRecord[];
   bodyMetrics: BodyMetric[];
+  bodyMeasurements: BodyMeasurement[];
   progressPhotos: ProgressPhoto[];
+  localProgressPhotos: LocalProgressPhoto[];
   recoveryLog: RecoveryEntry[];
   vitalProfiles: VitalProfile[];
   vitalEntries: VitalEntry[];
@@ -153,6 +164,8 @@ interface AppContextValue {
   toggleRestTimerPause: () => void;
   stopRestTimer: () => void;
   setRestTimerExpanded: (expanded: boolean) => void;
+  setRestTimerDefaultDuration: (seconds: number) => void;
+  toggleRestTimerMute: () => void;
 
   // Mutations (all local-first IndexedDB + sync_queue)
   updateProfile: (partial: Partial<UserProfile>) => Promise<void>;
@@ -165,7 +178,7 @@ interface AppContextValue {
   updateSetField: (
     exerciseIdx: number,
     setId: string,
-    patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'rir' | 'setType' | 'completed' | 'notes'>>
+    patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'rir' | 'setType' | 'completed' | 'isPR' | 'notes'>>
   ) => void;
   addSetToExercise: (exerciseIdx: number) => void;
   removeSetFromExercise: (exerciseIdx: number, setId: string) => void;
@@ -183,6 +196,14 @@ interface AppContextValue {
   logRecovery: (entry: Omit<RecoveryEntry, 'id' | 'version' | 'updatedAt'> & { id?: string }) => Promise<void>;
   addProgressPhoto: (photo: Omit<ProgressPhoto, 'id' | 'version' | 'updatedAt'>) => Promise<void>;
   removeProgressPhoto: (id: string) => Promise<void>;
+  addLocalProgressPhoto: (
+    photo: Omit<LocalProgressPhoto, 'id' | 'createdAt'> & { id?: string; createdAt?: string }
+  ) => Promise<LocalProgressPhoto>;
+  removeLocalProgressPhoto: (id: string) => Promise<void>;
+  logBodyMeasurement: (
+    measurement: Omit<BodyMeasurement, 'id' | 'version' | 'updatedAt'> & { id?: string }
+  ) => Promise<BodyMeasurement>;
+  removeBodyMeasurement: (id: string) => Promise<void>;
   upsertVitalProfile: (
     vitalProfile: Omit<VitalProfile, 'id' | 'version' | 'updatedAt' | 'createdAt'> & {
       id?: string;
@@ -203,11 +224,34 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function playRestCompleteTone() {
+const REST_DURATION_STORAGE_KEY = 'arc616_rest_default_sec';
+const REST_MUTED_STORAGE_KEY = 'arc616_rest_muted';
+
+function loadStoredRestDuration(): number {
   try {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate([12, 60, 18]);
+    const raw = localStorage.getItem(REST_DURATION_STORAGE_KEY);
+    const parsed = raw ? parseInt(raw, 10) : NaN;
+    if ([60, 90, 120, 180].includes(parsed)) return parsed;
+  } catch {
+    // ignore
+  }
+  return 90;
+}
+
+function loadStoredRestMuted(): boolean {
+  try {
+    return localStorage.getItem(REST_MUTED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function playRestCompleteTone(muted: boolean) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate([20, 40, 20]);
     }
+    if (muted) return;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
@@ -241,7 +285,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [sets, setSets] = useState<WorkoutSet[]>([]);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetric[]>([]);
+  const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>([]);
   const [progressPhotos, setProgressPhotos] = useState<ProgressPhoto[]>([]);
+  const [localProgressPhotos, setLocalProgressPhotos] = useState<LocalProgressPhoto[]>([]);
   const [recoveryLog, setRecoveryLog] = useState<RecoveryEntry[]>([]);
   const [vitalProfiles, setVitalProfiles] = useState<VitalProfile[]>([]);
   const [vitalEntries, setVitalEntries] = useState<VitalEntry[]>([]);
@@ -270,13 +316,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [syncMessage, setSyncMessage] = useState<string>('Initializing local vault…');
   const [toast, setToast] = useState<string | null>(null);
 
-  const [restTimer, setRestTimer] = useState<RestTimerState>({
-    running: false,
-    remainingSeconds: 0,
-    totalSeconds: 90,
-    label: 'Rest Timer',
-    expanded: false,
+  const [restTimer, setRestTimer] = useState<RestTimerState>(() => {
+    const def = loadStoredRestDuration();
+    return {
+      running: false,
+      remainingSeconds: 0,
+      totalSeconds: def,
+      label: 'Rest Timer',
+      expanded: false,
+      justFinished: false,
+      defaultDuration: def,
+      muted: loadStoredRestMuted(),
+    };
   });
+  const restTimerRef = useRef(restTimer);
+  restTimerRef.current = restTimer;
 
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -303,7 +357,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSets(data.sets);
     setPersonalRecords(data.personalRecords);
     setBodyMetrics(data.bodyMetrics);
+    setBodyMeasurements(data.bodyMeasurements);
     setProgressPhotos(data.progressPhotos);
+    setLocalProgressPhotos(data.localProgressPhotos);
     setRecoveryLog(data.recoveryLog);
     setVitalProfiles(data.vitalProfiles);
     setVitalEntries(data.vitalEntries);
@@ -533,14 +589,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setRestTimer((prev) => {
         if (!prev.running) return prev;
         if (prev.remainingSeconds <= 1) {
-          playRestCompleteTone();
-          return { ...prev, running: false, remainingSeconds: 0 };
+          playRestCompleteTone(prev.muted);
+          return { ...prev, running: false, remainingSeconds: 0, justFinished: true };
         }
         return { ...prev, remainingSeconds: prev.remainingSeconds - 1 };
       });
     }, 1000);
     return () => clearInterval(id);
   }, [restTimer.running, restTimer.remainingSeconds]);
+
+  useEffect(() => {
+    if (!restTimer.justFinished) return;
+    const t = setTimeout(() => {
+      setRestTimer((prev) => (prev.justFinished ? { ...prev, justFinished: false } : prev));
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [restTimer.justFinished]);
 
   const setActiveTab = useCallback((tab: NavTab) => {
     if (tab === 'more') {
@@ -554,13 +618,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const startRestTimer = useCallback((seconds: number, label = 'Rest Period') => {
     const clamped = Math.max(15, seconds);
-    setRestTimer({
+    setRestTimer((prev) => ({
+      ...prev,
       running: true,
       remainingSeconds: clamped,
       totalSeconds: clamped,
       label,
       expanded: false,
-    });
+      justFinished: false,
+    }));
   }, []);
 
   const adjustRestTimer = useCallback((deltaSeconds: number) => {
@@ -571,6 +637,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         remainingSeconds: next,
         totalSeconds: Math.max(prev.totalSeconds, next),
         running: next > 0 ? prev.running : false,
+        justFinished: false,
       };
     });
   }, []);
@@ -583,11 +650,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const stopRestTimer = useCallback(() => {
-    setRestTimer((prev) => ({ ...prev, running: false, remainingSeconds: 0, expanded: false }));
+    setRestTimer((prev) => ({
+      ...prev,
+      running: false,
+      remainingSeconds: 0,
+      expanded: false,
+      justFinished: false,
+    }));
   }, []);
 
   const setRestTimerExpanded = useCallback((expanded: boolean) => {
     setRestTimer((prev) => ({ ...prev, expanded }));
+  }, []);
+
+  const setRestTimerDefaultDuration = useCallback((seconds: number) => {
+    const valid = [60, 90, 120, 180].includes(seconds) ? seconds : 90;
+    try {
+      localStorage.setItem(REST_DURATION_STORAGE_KEY, String(valid));
+    } catch {
+      // ignore
+    }
+    setRestTimer((prev) => ({
+      ...prev,
+      defaultDuration: valid,
+      remainingSeconds: prev.remainingSeconds > 0 || prev.justFinished ? valid : prev.remainingSeconds,
+      totalSeconds: prev.remainingSeconds > 0 || prev.justFinished ? valid : valid,
+      running: prev.remainingSeconds > 0 || prev.justFinished ? true : prev.running,
+      justFinished: false,
+    }));
+  }, []);
+
+  const toggleRestTimerMute = useCallback(() => {
+    setRestTimer((prev) => {
+      const nextMuted = !prev.muted;
+      try {
+        localStorage.setItem(REST_MUTED_STORAGE_KEY, nextMuted ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return { ...prev, muted: nextMuted };
+    });
   }, []);
 
   const refreshQueueCount = useCallback(async () => {
@@ -709,7 +811,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             rir: cfg.rirTarget,
             setType: 'working' as SetType,
             completed: false,
-            estimated1RM: calculateEstimated1RM(weightKg, reps),
+            estimated1RM: calculateEpley1RM(weightKg, reps),
             volumeKg: Math.round(weightKg * reps * 10) / 10,
           };
         });
@@ -774,7 +876,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           rir: 3.5,
           setType: 'working' as SetType,
           completed: false,
-          estimated1RM: calculateEstimated1RM(item.defaultWeightKg, item.repRangeMin),
+          estimated1RM: calculateEpley1RM(item.defaultWeightKg, item.repRangeMin),
           volumeKg: Math.round(item.defaultWeightKg * item.repRangeMin * 10) / 10,
         }));
 
@@ -864,7 +966,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 exerciseName: nextName,
                 weightKg: nextWeight,
                 reps: nextReps,
-                estimated1RM: calculateEstimated1RM(nextWeight, nextReps),
+                estimated1RM: calculateEpley1RM(nextWeight, nextReps),
                 volumeKg: Math.round(nextWeight * nextReps * 10) / 10,
               };
             }),
@@ -894,7 +996,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (
       exerciseIdx: number,
       setId: string,
-      patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'rir' | 'setType' | 'completed' | 'notes'>>
+      patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'rpe' | 'rir' | 'setType' | 'completed' | 'isPR' | 'notes'>>
     ) => {
       let autoRestSeconds: number | null = null;
       let autoRestLabel = '';
@@ -917,8 +1019,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const nextRir = patch.rir !== undefined ? patch.rir : Math.max(0, Math.round((10 - nextRpe) * 10) / 10);
               const nextCompleted = patch.completed !== undefined ? patch.completed : s.completed;
               if (!wasCompleted && nextCompleted) {
-                autoRestSeconds = ex.restSeconds;
-                autoRestLabel = `${ex.exerciseName} — Set ${s.setNumber}`;
+                autoRestSeconds =
+                  prev.programMode === 'light_tone'
+                    ? ex.restSeconds || 45
+                    : restTimerRef.current.defaultDuration || ex.restSeconds || 90;
+                autoRestLabel = `${ex.exerciseName} · Set ${s.setNumber}`;
               }
               return {
                 ...s,
@@ -928,8 +1033,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 rpe: nextRpe,
                 rir: nextRir,
                 completed: nextCompleted,
+                isPR: patch.isPR !== undefined ? patch.isPR : nextCompleted ? s.isPR : false,
                 completedAt: nextCompleted ? new Date().toISOString() : undefined,
-                estimated1RM: calculateEstimated1RM(nextWeight, nextReps),
+                estimated1RM: calculateEpley1RM(nextWeight, nextReps),
                 volumeKg: Math.round(nextWeight * nextReps * 10) / 10,
                 updatedAt: new Date().toISOString(),
               };
@@ -971,7 +1077,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             rir: ex.rirTarget,
             setType: 'working',
             completed: false,
-            estimated1RM: calculateEstimated1RM(weightKg, reps),
+            estimated1RM: calculateEpley1RM(weightKg, reps),
             volumeKg: Math.round(weightKg * reps * 10) / 10,
           };
           return { ...ex, sets: [...ex.sets, newSet] };
@@ -1139,6 +1245,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [reloadAll, showToast]
   );
 
+  // Strictly local IndexedDB progress photo vault — NEVER synced to Supabase
+  const addLocalProgressPhoto = useCallback(
+    async (photo: Omit<LocalProgressPhoto, 'id' | 'createdAt'> & { id?: string; createdAt?: string }) => {
+      const saved = await saveLocalProgressPhoto(photo);
+      await reloadAll();
+      showToast('Photo saved privately on device');
+      return saved;
+    },
+    [reloadAll, showToast]
+  );
+
+  const removeLocalProgressPhoto = useCallback(
+    async (id: string) => {
+      await deleteLocalProgressPhoto(id);
+      await reloadAll();
+      showToast('Photo deleted from device');
+    },
+    [reloadAll, showToast]
+  );
+
+  const logBodyMeasurement = useCallback(
+    async (measurement: Omit<BodyMeasurement, 'id' | 'version' | 'updatedAt'> & { id?: string }) => {
+      const saved = await saveBodyMeasurement(measurement);
+      await reloadAll();
+      registerBackgroundSyncIfSupported();
+      showToast('Measurement saved');
+      triggerSync();
+      return saved;
+    },
+    [reloadAll, showToast, triggerSync]
+  );
+
+  const removeBodyMeasurement = useCallback(
+    async (id: string) => {
+      await deleteBodyMeasurement(id);
+      await reloadAll();
+      showToast('Measurement removed');
+      triggerSync();
+    },
+    [reloadAll, showToast, triggerSync]
+  );
+
   const upsertVitalProfile = useCallback(
     async (
       vitalProfile: Omit<VitalProfile, 'id' | 'version' | 'updatedAt' | 'createdAt'> & {
@@ -1263,7 +1411,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     sets,
     personalRecords,
     bodyMetrics,
+    bodyMeasurements,
     progressPhotos,
+    localProgressPhotos,
     recoveryLog,
     vitalProfiles,
     vitalEntries,
@@ -1310,6 +1460,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleRestTimerPause,
     stopRestTimer,
     setRestTimerExpanded,
+    setRestTimerDefaultDuration,
+    toggleRestTimerMute,
     updateProfile,
     upsertExercise,
     updateRoutineDay,
@@ -1330,6 +1482,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logRecovery,
     addProgressPhoto,
     removeProgressPhoto,
+    addLocalProgressPhoto,
+    removeLocalProgressPhoto,
+    logBodyMeasurement,
+    removeBodyMeasurement,
     upsertVitalProfile,
     removeVitalProfile,
     addVitalEntry,

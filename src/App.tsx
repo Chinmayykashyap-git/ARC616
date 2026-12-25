@@ -15,6 +15,8 @@ import { ProfilePage } from './pages/ProfilePage';
 import { PlatesPage } from './pages/PlatesPage';
 import { MealsView } from './components/nutrition/MealsView';
 import { VitalsPage } from './components/vitals/VitalsPage';
+import { PhotoVaultPage } from './components/photos/PhotoVaultPage';
+import { MeasurementsSheet } from './components/measurements/MeasurementsSheet';
 import { ArcLogo } from './components/common/ArcLogo';
 
 const ViewRouter: React.FC = () => {
@@ -67,6 +69,8 @@ const ViewRouter: React.FC = () => {
   const renderContent = () => {
     if (secondaryView === 'meals') return <MealsView />;
     if (secondaryView === 'vitals') return <VitalsPage />;
+    if (secondaryView === 'photos') return <PhotoVaultPage />;
+    if (secondaryView === 'measurements') return <MeasurementsSheet />;
     if (secondaryView === 'anatomy') return <AnatomyPage />;
     if (secondaryView === 'armoury') return <ArmouryPage />;
     if (secondaryView === 'recovery') return <RecoveryPage />;
