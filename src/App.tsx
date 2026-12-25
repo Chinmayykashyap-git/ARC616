@@ -21,17 +21,9 @@ import { PhotoVaultPage } from './components/photos/PhotoVaultPage';
 import { MeasurementsSheet } from './components/measurements/MeasurementsSheet';
 import { ArcLogo } from './components/common/ArcLogo';
 import { supabase } from './services/supabaseClient';
-import { syncTodayStepsFromHealthConnect } from './utils/healthSteps';
 import { isNativeAndroidPlatform } from './utils/nativePlatform';
 
 const HANDLED_OAUTH_KEY = 'arc616_last_oauth_callback_key';
-
-function getTodayLocalIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')}`;
-}
 
 function isArc616OAuthCallbackUrl(rawUrl: string): boolean {
   const normalized = rawUrl.trim().toLowerCase();
@@ -111,9 +103,6 @@ const ViewRouter: React.FC = () => {
     activeTab,
     secondaryView,
     setSecondaryView,
-    profile,
-    latestWeightKg,
-    upsertDailyCheckIn,
     showToast,
   } = useApp();
 
@@ -246,27 +235,6 @@ const ViewRouter: React.FC = () => {
         return;
       }
 
-      // Home Screen Widget Quick Action: "↻" -> trigger Health Connect steps refresh
-      if (lower.startsWith('arc616://refresh-steps')) {
-        const activeWeight = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
-        const res = await syncTodayStepsFromHealthConnect({
-          heightCm: profile.heightCm,
-          weightKg: activeWeight,
-          silentOnly: false,
-        });
-        if (!removed && res.available && res.granted && res.steps !== null) {
-          await upsertDailyCheckIn(getTodayLocalIso(), {
-            steps: res.steps,
-            stepsSource: 'health_connect',
-            stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
-          });
-          showToast(`Widget refreshed · ${res.steps.toLocaleString()} steps`);
-        } else if (!removed && res.reason) {
-          showToast(res.reason);
-        }
-        return;
-      }
-
       if (isArc616OAuthCallbackUrl(rawUrl)) {
         await handleOAuthCallback(rawUrl);
       }
@@ -294,51 +262,11 @@ const ViewRouter: React.FC = () => {
     };
   }, [
     applyOAuthSession,
-    latestWeightKg,
-    profile.heightCm,
-    profile.startingWeightKg,
     setAuthError,
     setAuthStatus,
     setSecondaryView,
     showToast,
-    upsertDailyCheckIn,
   ]);
-
-  // Silent Health Connect Step Auto-Sync on Android app launch / resume (ONLY if permission already granted)
-  useEffect(() => {
-    if (!isNativeAndroidPlatform() || !ready || needsOnboarding) return;
-
-    let removed = false;
-    const activeWeight = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
-
-    const runSilentSync = async () => {
-      const res = await syncTodayStepsFromHealthConnect({
-        heightCm: profile.heightCm,
-        weightKg: activeWeight,
-        silentOnly: true,
-      });
-      if (!removed && res.available && res.granted && res.steps !== null) {
-        await upsertDailyCheckIn(getTodayLocalIso(), {
-          steps: res.steps,
-          stepsSource: 'health_connect',
-          stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
-        });
-      }
-    };
-
-    runSilentSync();
-
-    const stateListenerPromise = CapApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive && !removed) {
-        runSilentSync();
-      }
-    });
-
-    return () => {
-      removed = true;
-      stateListenerPromise.then((handle) => handle.remove()).catch(() => {});
-    };
-  }, [latestWeightKg, needsOnboarding, profile.heightCm, profile.startingWeightKg, ready, upsertDailyCheckIn]);
 
   // State 1: Local DB or Supabase OAuth resolution splash (dark obsidian shimmer, zero login flash)
   if (!ready || authLoading) {

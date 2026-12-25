@@ -3,7 +3,10 @@
 
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.health.READ_STEPS_IN_BACKGROUND" />
 
     <!-- Health Connect package visibility -->
     <queries>
@@ -39,13 +42,12 @@
                 <data android:scheme="arc616" android:host="login-callback" />
             </intent-filter>
 
-            <!-- Custom Deep Links for Home Screen Widget Quick Actions -->
+            <!-- Custom Deep Link for Home Screen Widget Quick Meal Logging -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="arc616" android:host="log-meal" />
-                <data android:scheme="arc616" android:host="refresh-steps" />
             </intent-filter>
 
         </activity>
@@ -61,6 +63,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/arc616_widget_info" />
+        </receiver>
+
+        <!-- Re-schedule automatic background step sync after reboot or app update -->
+        <receiver
+            android:name=".StepSyncBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <provider

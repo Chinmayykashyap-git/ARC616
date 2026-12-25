@@ -12,6 +12,8 @@ import android.widget.RemoteViews;
 
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Locale;
 
@@ -24,12 +26,17 @@ public class Arc616WidgetProvider extends AppWidgetProvider {
     public static final String KEY_PROTEIN_LEFT = "proteinLeft";
     public static final String KEY_PROTEIN_TARGET = "proteinTarget";
     public static final String KEY_STEPS = "steps";
+    public static final String KEY_STEPS_DATE = "stepsDate";
     public static final String KEY_DAILY_STEP_GOAL = "dailyStepGoal";
     public static final String KEY_WORKOUT_SPLIT = "workoutSplit";
     public static final String KEY_TIMESTAMP = "timestamp";
+    public static final String KEY_UPDATED_AT = "updatedAt";
+    public static final String KEY_STEPS_UPDATED_ISO = "stepsUpdatedAtIso";
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        // Ensure background periodic step sync is always active whenever a widget is placed or updated
+        StepSyncWorker.schedulePeriodicSync(context);
         for (int appWidgetId : appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, appWidgetId);
         }
@@ -67,13 +74,20 @@ public class Arc616WidgetProvider extends AppWidgetProvider {
         int calorieTarget = prefs.getInt(KEY_CALORIE_TARGET, 2000);
         int proteinLeft = prefs.getInt(KEY_PROTEIN_LEFT, 150);
         int proteinTarget = prefs.getInt(KEY_PROTEIN_TARGET, 150);
-        int steps = prefs.getInt(KEY_STEPS, 0);
+        int savedSteps = prefs.getInt(KEY_STEPS, 0);
+        String savedStepsDate = prefs.getString(KEY_STEPS_DATE, "");
+        String todayIso = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        int steps = (savedStepsDate == null || savedStepsDate.isEmpty() || todayIso.equals(savedStepsDate))
+            ? Math.max(0, savedSteps)
+            : 0;
+
         int dailyStepGoal = prefs.getInt(KEY_DAILY_STEP_GOAL, 10000);
         String workoutSplit = prefs.getString(KEY_WORKOUT_SPLIT, "ARC 616 • Next");
-        String timestamp = prefs.getString(
-            KEY_TIMESTAMP,
-            new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date())
-        );
+        String defaultTime = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+        String updatedAt = prefs.getString(KEY_UPDATED_AT, null);
+        if (updatedAt == null || updatedAt.isEmpty()) {
+            updatedAt = prefs.getString(KEY_TIMESTAMP, defaultTime);
+        }
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.arc616_widget);
 
@@ -93,23 +107,26 @@ public class Arc616WidgetProvider extends AppWidgetProvider {
 
             views.setTextViewText(
                 R.id.widget_steps_text,
-                intFmt.format(Math.max(0, steps)) + " / " + formatStepGoalShort(dailyStepGoal)
+                intFmt.format(steps) + " / " + formatStepGoalShort(dailyStepGoal)
             );
             int stepPct = dailyStepGoal > 0 ? Math.min(100, Math.round((steps * 100f) / dailyStepGoal)) : 0;
             views.setProgressBar(R.id.widget_steps_progress, 100, stepPct, false);
 
-            views.setTextViewText(R.id.widget_workout_pill, workoutSplit != null && !workoutSplit.isEmpty() ? workoutSplit : "Push • Next");
-            views.setTextViewText(R.id.widget_updated, "Updated " + timestamp);
+            views.setTextViewText(
+                R.id.widget_workout_pill,
+                workoutSplit != null && !workoutSplit.isEmpty() ? workoutSplit : "Push • Next"
+            );
+            views.setTextViewText(R.id.widget_updated, "Updated " + updatedAt);
         } else {
             views.setTextViewText(R.id.widget_calories_left, "Open ARC 616");
-            views.setTextViewText(R.id.widget_calorie_target, "Tap to sync");
+            views.setTextViewText(R.id.widget_calorie_target, "Auto-syncing");
             views.setProgressBar(R.id.widget_calorie_progress, 100, 0, false);
             views.setTextViewText(R.id.widget_protein_left, "--g left");
             views.setTextViewText(R.id.widget_protein_target, "--g target");
             views.setTextViewText(R.id.widget_steps_text, "0 / 10k");
             views.setProgressBar(R.id.widget_steps_progress, 100, 0, false);
             views.setTextViewText(R.id.widget_workout_pill, "Ready");
-            views.setTextViewText(R.id.widget_updated, "Tap to sync");
+            views.setTextViewText(R.id.widget_updated, "ARC 616");
         }
 
         int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
@@ -125,12 +142,6 @@ public class Arc616WidgetProvider extends AppWidgetProvider {
         logMealIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent logMealPending = PendingIntent.getActivity(context, 101, logMealIntent, pendingFlags);
         views.setOnClickPendingIntent(R.id.widget_btn_log_meal, logMealPending);
-
-        // 3. Circular "↻" quick action triggers Health Connect steps refresh
-        Intent refreshStepsIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("arc616://refresh-steps"), context, MainActivity.class);
-        refreshStepsIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent refreshStepsPending = PendingIntent.getActivity(context, 102, refreshStepsIntent, pendingFlags);
-        views.setOnClickPendingIntent(R.id.widget_btn_refresh_steps, refreshStepsPending);
 
         appWidgetManager.updateAppWidget(appWidgetId, views);
     }

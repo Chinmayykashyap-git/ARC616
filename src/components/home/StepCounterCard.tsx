@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Footprints, Pencil, RefreshCw, X } from 'lucide-react';
+import { Check, Footprints, Pencil, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   calculateStepMetrics,
-  formatRelativeStepSyncTime,
+  formatAutoSyncClockTime,
   isNativeCapacitorApp,
-  syncTodayStepsFromHealthConnect,
 } from '../../utils/healthSteps';
 import { isHolidayFestivalActive } from '../../utils/holidayFestival';
 
@@ -17,7 +16,14 @@ function getTodayLocalIso(): string {
 }
 
 export const StepCounterCard: React.FC = () => {
-  const { profile, bodyMetrics, latestWeightKg, upsertDailyCheckIn, showToast } = useApp();
+  const {
+    profile,
+    bodyMetrics,
+    latestWeightKg,
+    upsertDailyCheckIn,
+    healthStepsPermissionGranted,
+    connectHealthSteps,
+  } = useApp();
 
   const todayIso = getTodayLocalIso();
   const isNative = isNativeCapacitorApp();
@@ -41,7 +47,7 @@ export const StepCounterCard: React.FC = () => {
   );
 
   const [ringMounted, setRingMounted] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState('');
 
@@ -76,31 +82,17 @@ export const StepCounterCard: React.FC = () => {
     setEditing(false);
   };
 
-  const handleNativeSync = async () => {
-    if (!isNative || syncing) return;
-    setSyncing(true);
+  const handleEnableAutoSync = async () => {
+    if (!isNative || connecting) return;
+    setConnecting(true);
     try {
-      const res = await syncTodayStepsFromHealthConnect({
-        heightCm: profile.heightCm,
-        weightKg: activeWeightKg,
-        silentOnly: false,
-      });
-      if (res.available && res.granted && res.steps !== null) {
-        await upsertDailyCheckIn(todayIso, {
-          steps: res.steps,
-          stepsSource: 'health_connect',
-          stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
-        });
-        showToast(`Synced ${res.steps.toLocaleString()} steps from Health Connect`);
-      } else {
-        showToast(res.reason || 'Health Connect step sync unavailable');
-      }
+      await connectHealthSteps();
     } finally {
-      setSyncing(false);
+      setConnecting(false);
     }
   };
 
-  const relativeSynced = formatRelativeStepSyncTime(todayMetric?.stepsUpdatedAt);
+  const autoSyncClock = formatAutoSyncClockTime(todayMetric?.stepsUpdatedAt);
 
   return (
     <div
@@ -303,28 +295,36 @@ export const StepCounterCard: React.FC = () => {
         </form>
       )}
 
-      {/* Footer: Android Health Connect Sync OR Web/iOS Manual Quick-Log Pills */}
+      {/* Footer: Android Zero-Touch Auto-Sync Indicator OR Web/iOS Manual Quick-Log Pills */}
       <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.05]">
         {isNative ? (
           <>
-            <span className="arc-pill-sage inline-flex items-center gap-1.5 truncate">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#9CC8BA] shrink-0" />
-              Health Connect · {relativeSynced}
-            </span>
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={handleNativeSync}
-              data-testid="step-card-sync-btn"
-              className={`min-h-[34px] px-3.5 rounded-full text-[11px] inline-flex items-center gap-1.5 shrink-0 arc-press disabled:opacity-50 ${
-                festivalActive
-                  ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-semibold shadow-[0_0_16px_-4px_rgba(255,215,0,0.5)]'
-                  : 'bg-[#1E2328] border border-white/[0.06] font-medium text-[#9CC8BA]'
-              }`}
+            <span
+              data-testid="step-card-autosync-status"
+              className="arc-pill-sage inline-flex items-center gap-1.5 truncate tabular-nums"
             >
-              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} strokeWidth={1.75} />
-              {syncing ? 'Syncing' : 'Sync Steps'}
-            </button>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#9CC8BA] shrink-0" />
+              {autoSyncClock
+                ? `Auto-synced · ${autoSyncClock}`
+                : healthStepsPermissionGranted === false
+                ? 'Health Connect · Setup needed'
+                : 'Auto-synced · Health Connect'}
+            </span>
+            {healthStepsPermissionGranted === false ? (
+              <button
+                type="button"
+                disabled={connecting}
+                onClick={handleEnableAutoSync}
+                data-testid="step-card-enable-autosync-btn"
+                className="min-h-[30px] px-3 rounded-full bg-[#1E2328] border border-white/[0.06] text-[11px] font-medium text-[#9CC8BA] shrink-0 arc-press disabled:opacity-50"
+              >
+                {connecting ? 'Connecting…' : 'Enable Auto-Sync'}
+              </button>
+            ) : (
+              <span className="text-[10px] font-medium text-[#838D96] shrink-0">
+                Health Connect
+              </span>
+            )}
           </>
         ) : (
           <>

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
 import type { User } from '@supabase/supabase-js';
 import {
   ActiveWorkoutExercise,
@@ -73,7 +74,11 @@ import { createEmptyUserProfile } from '../data/seedProfile';
 import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
 import { isNativeAndroidPlatform } from '../utils/nativePlatform';
-import { syncHomeWidget } from '../utils/homeWidget';
+import { getCachedWidgetSteps, syncHomeWidget } from '../utils/homeWidget';
+import {
+  checkHealthStepsAvailability,
+  syncTodayStepsFromHealthConnect,
+} from '../utils/healthSteps';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -201,8 +206,11 @@ interface AppContextValue {
   logBodyMetric: (metric: Omit<BodyMetric, 'id' | 'version' | 'updatedAt'> & { id?: string }) => Promise<void>;
   upsertDailyCheckIn: (
     date: string,
-    patch: Partial<Omit<BodyMetric, 'id' | 'version' | 'updatedAt' | 'date'>>
+    patch: Partial<Omit<BodyMetric, 'id' | 'version' | 'updatedAt' | 'date'>>,
+    options?: { silent?: boolean }
   ) => Promise<void>;
+  healthStepsPermissionGranted: boolean | null;
+  connectHealthSteps: () => Promise<void>;
   removeBodyMetric: (id: string) => Promise<void>;
   logRecovery: (entry: Omit<RecoveryEntry, 'id' | 'version' | 'updatedAt'> & { id?: string }) => Promise<void>;
   addProgressPhoto: (photo: Omit<ProgressPhoto, 'id' | 'version' | 'updatedAt'>) => Promise<void>;
@@ -328,6 +336,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string>('Initializing local vault…');
   const [toast, setToast] = useState<string | null>(null);
+  const [cachedStepsLoaded, setCachedStepsLoaded] = useState<boolean>(() => !isNativeAndroidPlatform());
+  const [healthStepsPermissionGranted, setHealthStepsPermissionGranted] = useState<boolean | null>(null);
 
   const [restTimer, setRestTimer] = useState<RestTimerState>(() => {
     const def = loadStoredRestDuration();
@@ -1165,7 +1175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Automatically sync live calories, protein, steps, and workout split to the native Android 4x2 widget
   const lastWidgetSigRef = useRef<string>('');
   useEffect(() => {
-    if (!ready || needsOnboarding || !isNativeAndroidPlatform()) return;
+    if (!ready || needsOnboarding || !isNativeAndroidPlatform() || !cachedStepsLoaded) return;
 
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -1238,10 +1248,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       dailyStepGoal,
       workoutSplit,
       timestamp,
+      stepsUpdatedAtIso: todayMetric?.stepsUpdatedAt,
     });
   }, [
     activeWorkout,
     bodyMetrics,
+    cachedStepsLoaded,
     latestWeightKg,
     needsOnboarding,
     profile,
@@ -1298,15 +1310,167 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const upsertDailyCheckIn = useCallback(
-    async (date: string, patch: Partial<Omit<BodyMetric, 'id' | 'version' | 'updatedAt' | 'date'>>) => {
+    async (
+      date: string,
+      patch: Partial<Omit<BodyMetric, 'id' | 'version' | 'updatedAt' | 'date'>>,
+      options?: { silent?: boolean }
+    ) => {
       await upsertDailyBodyMetric(date, patch);
       await reloadAll();
       registerBackgroundSyncIfSupported();
-      showToast(`Check-in saved for ${date}`);
+      if (!options?.silent) {
+        showToast(`Check-in saved for ${date}`);
+      }
       triggerSync();
     },
     [reloadAll, showToast, triggerSync]
   );
+
+  // Zero-touch automatic Health Connect step sync on Android:
+  // 1) Reads cached steps from SharedPreferences immediately on startup (instant match with widget, zero flash)
+  // 2) Runs silent Health Connect sync on launch, on every foreground resume, and every 5 minutes while open
+  const bodyMetricsRef = useRef(bodyMetrics);
+  bodyMetricsRef.current = bodyMetrics;
+  const latestWeightRef = useRef(latestWeightKg);
+  latestWeightRef.current = latestWeightKg;
+
+  const runSilentForegroundStepSync = useCallback(async () => {
+    if (!isNativeAndroidPlatform()) return;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const p = profileRef.current;
+    const activeWeight = latestWeightRef.current > 0 ? latestWeightRef.current : p.startingWeightKg;
+
+    const res = await syncTodayStepsFromHealthConnect({
+      heightCm: p.heightCm,
+      weightKg: activeWeight,
+      silentOnly: true,
+    });
+
+    if (res.available) {
+      setHealthStepsPermissionGranted(res.granted);
+    }
+
+    if (res.available && res.granted && res.steps !== null) {
+      const existing = bodyMetricsRef.current.find((m) => m.date === todayIso && !m.deleted);
+      const nextIso = res.syncedAt || new Date().toISOString();
+      if (!existing || existing.steps !== res.steps || existing.stepsSource !== 'health_connect') {
+        await upsertDailyCheckIn(
+          todayIso,
+          {
+            steps: res.steps,
+            stepsSource: 'health_connect',
+            stepsUpdatedAt: nextIso,
+          },
+          { silent: true }
+        );
+      }
+    }
+  }, [upsertDailyCheckIn]);
+
+  const connectHealthSteps = useCallback(async () => {
+    if (!isNativeAndroidPlatform()) return;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const p = profileRef.current;
+    const activeWeight = latestWeightRef.current > 0 ? latestWeightRef.current : p.startingWeightKg;
+
+    const res = await syncTodayStepsFromHealthConnect({
+      heightCm: p.heightCm,
+      weightKg: activeWeight,
+      silentOnly: false,
+    });
+    if (res.available) {
+      setHealthStepsPermissionGranted(res.granted);
+    }
+    if (res.available && res.granted && res.steps !== null) {
+      await upsertDailyCheckIn(
+        todayIso,
+        {
+          steps: res.steps,
+          stepsSource: 'health_connect',
+          stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
+        },
+        { silent: true }
+      );
+      showToast('Auto-sync enabled with Health Connect');
+    } else if (res.reason) {
+      showToast(res.reason);
+    }
+  }, [showToast, upsertDailyCheckIn]);
+
+  useEffect(() => {
+    if (!isNativeAndroidPlatform() || !ready || needsOnboarding) return;
+
+    let cancelled = false;
+
+    const hydrateAndStartAutoSync = async () => {
+      // Step 1: Hydrate cached steps written by StepSyncWorker in SharedPreferences immediately
+      try {
+        const cached = await getCachedWidgetSteps();
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+          now.getDate()
+        ).padStart(2, '0')}`;
+
+        if (!cancelled && cached && cached.hasSteps && cached.stepsDate === todayIso) {
+          const existing = bodyMetricsRef.current.find((m) => m.date === todayIso && !m.deleted);
+          const existingSteps = Math.max(0, Math.round(existing?.steps || 0));
+          if (cached.steps > existingSteps || !existing?.stepsUpdatedAt) {
+            await upsertDailyBodyMetric(todayIso, {
+              steps: Math.max(cached.steps, existingSteps),
+              stepsSource: 'health_connect',
+              stepsUpdatedAt: cached.updatedAtIso || now.toISOString(),
+            });
+            if (!cancelled) {
+              await reloadAll();
+            }
+          }
+        }
+      } catch {
+        // Ignore bridge error on older APKs
+      } finally {
+        if (!cancelled) setCachedStepsLoaded(true);
+      }
+
+      if (cancelled) return;
+
+      // Step 2: Check availability & run live Health Connect read on launch
+      const avail = await checkHealthStepsAvailability();
+      if (!cancelled && avail.available) {
+        setHealthStepsPermissionGranted(avail.granted);
+      }
+      if (!cancelled) {
+        await runSilentForegroundStepSync();
+      }
+    };
+
+    hydrateAndStartAutoSync();
+
+    // Step 3: Automatically sync whenever app returns to foreground
+    const stateListenerPromise = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && !cancelled) {
+        runSilentForegroundStepSync();
+      }
+    });
+
+    // Step 4: Automatically sync every 5 minutes while app remains open in the foreground
+    const foregroundInterval = setInterval(() => {
+      if (!cancelled && document.visibilityState === 'visible') {
+        runSilentForegroundStepSync();
+      }
+    }, 5 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(foregroundInterval);
+      stateListenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [needsOnboarding, ready, reloadAll, runSilentForegroundStepSync]);
 
   const removeBodyMetric = useCallback(
     async (id: string) => {
@@ -1611,6 +1775,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     removeWorkoutFromHistory,
     logBodyMetric,
     upsertDailyCheckIn,
+    healthStepsPermissionGranted,
+    connectHealthSteps,
     removeBodyMetric,
     logRecovery,
     addProgressPhoto,

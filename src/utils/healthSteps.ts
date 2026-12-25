@@ -49,6 +49,16 @@ export function calculateStepMetrics(
 }
 
 /**
+ * Formats an ISO timestamp as 24h "HH:mm" for quiet "Auto-synced · HH:mm" indicators.
+ */
+export function formatAutoSyncClockTime(iso?: string | null): string | null {
+  if (!iso) return null;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
  * Human-readable relative timestamp for step sync indicators (e.g. "just now", "4m ago").
  */
 export function formatRelativeStepSyncTime(iso?: string | null): string {
