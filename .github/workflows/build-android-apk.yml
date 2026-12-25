@@ -50,21 +50,32 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Prepare Release APK Artifact
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk ARC616-android.apk
+      - name: Prepare Clean APK Filename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ARC616-latest.apk
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ARC616-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ARC616-latest.apk
           retention-days: 30
 
-      - name: Publish Downloadable APK to GitHub Releases
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+      - name: Move latest Tag to Current Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f latest HEAD
+          git push -f origin refs/tags/latest
+
+      - name: Publish Public GitHub Release (ARC616-latest.apk)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'android-latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && format('ARC 616 {0}', github.ref_name) || 'ARC 616 Android APK (Latest)' }}
-          body: 'Download `ARC616-android.apk` to install ARC 616 natively on Android with optional Google Health Connect step syncing.'
-          files: ARC616-android.apk
+          tag_name: latest
+          name: ARC 616 — Android App (Latest)
+          make_latest: true
+          body: |
+            ### Install ARC 616 on Android
+            1. Download **`ARC616-latest.apk`** below and open it on your Android device.
+            2. If prompted, enable **Install from unknown sources** once for your browser/file manager.
+            3. Future UI & feature updates roll out automatically via OTA — no need to reinstall unless native permissions change.
+          files: ARC616-latest.apk
