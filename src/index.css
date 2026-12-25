@@ -342,3 +342,29 @@
 input[type='range'] {
   accent-color: #9CC8BA;
 }
+
+/* Holiday Festival Gentle Fairy-Light & Star Twinkle */
+@keyframes holidayTwinkle {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.holiday-twinkle {
+  animation: holidayTwinkle 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.holiday-hero-frame {
+  border: 1.5px solid rgba(46, 125, 50, 0.72);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 215, 0, 0.24),
+    0 10px 34px -12px rgba(0, 0, 0, 0.72),
+    0 0 24px -10px rgba(245, 176, 65, 0.35);
+}

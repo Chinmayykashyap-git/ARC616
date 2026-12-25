@@ -7,6 +7,7 @@ import {
   isNativeCapacitorApp,
   syncTodayStepsFromHealthConnect,
 } from '../../utils/healthSteps';
+import { isHolidayFestivalActive } from '../../utils/holidayFestival';
 
 function getTodayLocalIso(): string {
   const now = new Date();
@@ -20,6 +21,7 @@ export const StepCounterCard: React.FC = () => {
 
   const todayIso = getTodayLocalIso();
   const isNative = isNativeCapacitorApp();
+  const festivalActive = isHolidayFestivalActive();
   const dailyStepGoal = profile.dailyStepGoal && profile.dailyStepGoal > 0 ? profile.dailyStepGoal : 10000;
   const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
 
@@ -103,35 +105,116 @@ export const StepCounterCard: React.FC = () => {
   return (
     <div
       data-testid="home-step-counter-card"
-      className="rounded-[20px] arc-card p-4 space-y-3.5"
+      className={`rounded-[20px] arc-card p-4 space-y-3.5 ${
+        festivalActive ? 'border-[#2E7D32]/60 shadow-[0_8px_30px_-12px_rgba(46,125,50,0.35)]' : ''
+      }`}
     >
-      {/* Top Row: Ring + Headline Count */}
+      {/* Top Row: Ring (Christmas Wreath during Holiday Festival) + Headline Count */}
       <div className="flex items-center gap-4">
-        <div className="relative w-[82px] h-[82px] shrink-0 flex items-center justify-center">
-          <svg className="w-[82px] h-[82px] -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
-            <circle
-              cx="40"
-              cy="40"
-              r={radius}
-              fill="none"
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth="3.5"
-            />
-            <circle
-              cx="40"
-              cy="40"
-              r={radius}
-              fill="none"
-              stroke="#9CC8BA"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeOffset}
-              className="arc-ring-stroke"
-            />
+        <div className="relative w-[86px] h-[86px] shrink-0 flex items-center justify-center">
+          <svg className="w-[86px] h-[86px] -rotate-90" viewBox="0 0 84 84" aria-hidden="true">
+            {festivalActive ? (
+              <>
+                <defs>
+                  <linearGradient id="festiveWreathGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#FFD700" />
+                    <stop offset="55%" stopColor="#43A047" />
+                    <stop offset="100%" stopColor="#F5B041" />
+                  </linearGradient>
+                </defs>
+                {/* Lush pine wreath base ring */}
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={radius}
+                  fill="none"
+                  stroke="#1B5E20"
+                  strokeWidth="6.5"
+                />
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={radius}
+                  fill="none"
+                  stroke="#2E7D32"
+                  strokeWidth="4.2"
+                  strokeDasharray="4 2.5"
+                />
+                {/* Golden-emerald festive progress arc */}
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={radius}
+                  fill="none"
+                  stroke="url(#festiveWreathGrad)"
+                  strokeWidth="3.6"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={strokeOffset}
+                  className="arc-ring-stroke"
+                />
+                {/* Red berry nodes & golden leaf accents studded around wreath */}
+                {[0, 60, 120, 180, 240, 300].map((deg, idx) => {
+                  const rad = (deg * Math.PI) / 180;
+                  const bx = 42 + Math.cos(rad) * radius;
+                  const by = 42 + Math.sin(rad) * radius;
+                  return (
+                    <circle
+                      key={deg}
+                      cx={bx}
+                      cy={by}
+                      r={idx % 2 === 0 ? '2.4' : '1.9'}
+                      fill={idx % 2 === 0 ? '#D32F2F' : '#FFD700'}
+                    />
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={radius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.06)"
+                  strokeWidth="3.5"
+                />
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={radius}
+                  fill="none"
+                  stroke="#9CC8BA"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={strokeOffset}
+                  className="arc-ring-stroke"
+                />
+              </>
+            )}
           </svg>
+
+          {/* Crimson Christmas Bow at 12 o'clock on the wreath */}
+          {festivalActive && (
+            <svg
+              viewBox="0 0 28 18"
+              className="w-6 h-4 absolute -top-1 left-1/2 -translate-x-1/2 pointer-events-none drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]"
+              aria-hidden="true"
+            >
+              <path d="M14,8 L4,2 L6,11 Z" fill="#D32F2F" />
+              <path d="M14,8 L24,2 L22,11 Z" fill="#D32F2F" />
+              <path d="M12,9 L9,17" stroke="#B71C1C" strokeWidth="2.2" strokeLinecap="round" />
+              <path d="M16,9 L19,17" stroke="#B71C1C" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx="14" cy="8" r="2.6" fill="#FFD700" />
+            </svg>
+          )}
+
           <div className="absolute flex flex-col items-center justify-center">
-            <Footprints className="w-3.5 h-3.5 text-[#9CC8BA] mb-0.5" strokeWidth={1.5} />
+            <Footprints
+              className={`w-3.5 h-3.5 mb-0.5 ${festivalActive ? 'text-[#FFD700]' : 'text-[#9CC8BA]'}`}
+              strokeWidth={1.5}
+            />
             <span className="text-[11px] font-semibold text-[#F2F4F5] tabular-nums leading-none">
               {progressPct}%
             </span>
@@ -233,10 +316,14 @@ export const StepCounterCard: React.FC = () => {
               disabled={syncing}
               onClick={handleNativeSync}
               data-testid="step-card-sync-btn"
-              className="min-h-[32px] px-3 rounded-full bg-[#1E2328] border border-white/[0.06] text-[11px] font-medium text-[#9CC8BA] inline-flex items-center gap-1.5 shrink-0 arc-press disabled:opacity-50"
+              className={`min-h-[34px] px-3.5 rounded-full text-[11px] inline-flex items-center gap-1.5 shrink-0 arc-press disabled:opacity-50 ${
+                festivalActive
+                  ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-semibold shadow-[0_0_16px_-4px_rgba(255,215,0,0.5)]'
+                  : 'bg-[#1E2328] border border-white/[0.06] font-medium text-[#9CC8BA]'
+              }`}
             >
-              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} strokeWidth={1.5} />
-              {syncing ? 'Syncing' : 'Sync'}
+              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+              {syncing ? 'Syncing' : 'Sync Steps'}
             </button>
           </>
         ) : (
@@ -257,7 +344,11 @@ export const StepCounterCard: React.FC = () => {
                 type="button"
                 onClick={() => handleQuickBump(2500)}
                 data-testid="steps-add-2500"
-                className="min-h-[30px] px-2.5 rounded-full bg-[#9CC8BA]/12 border border-[#9CC8BA]/20 text-[11px] font-medium text-[#9CC8BA] tabular-nums arc-press"
+                className={`min-h-[30px] px-2.5 rounded-full text-[11px] tabular-nums arc-press ${
+                  festivalActive
+                    ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-semibold'
+                    : 'bg-[#9CC8BA]/12 border border-[#9CC8BA]/20 font-medium text-[#9CC8BA]'
+                }`}
               >
                 +2,500
               </button>

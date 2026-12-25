@@ -16,6 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { ArcLogo } from '../common/ArcLogo';
 import { MoreDrawer } from './MoreDrawer';
 import { StickyRestTimer } from './StickyRestTimer';
+import { HolidaySnow } from '../festival/HolidaySnow';
 
 const SECONDARY_TITLES: Record<string, string> = {
   meals: 'Meals',
@@ -77,6 +78,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     <div className="min-h-[100dvh] w-full arc-grid-bg text-[#F2F4F5] relative">
       {/* Ultra-faint anodized aluminum micro-grain */}
       <div className="arc-micro-grain" aria-hidden="true" />
+      {/* Interactive Holiday Snow & Sparkle Canvas (active Dec 25 - Jan 2) */}
+      <HolidaySnow />
 
       {!hideChrome && !isHomeRoot && (
         <header className="sticky top-0 z-30 bg-[#0B0D0F]/82 backdrop-blur-xl border-b border-white/[0.06] pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-2.5">

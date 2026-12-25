@@ -25,6 +25,14 @@ import { NightLogSheet } from '../components/checkin/NightLogSheet';
 import { ReviewStoryModal, ReviewStoryType } from '../components/review/ReviewStoryModal';
 import { calculateMorningReadiness } from '../utils/readinessScore';
 import { evaluateDeloadNudge } from '../utils/deloadNudge';
+import { isHolidayFestivalActive } from '../utils/holidayFestival';
+import {
+  HolidayCountdownBanner,
+  HolidayHeaderStar,
+  HolidayTopGarland,
+  SantaHatOverlay,
+} from '../components/festival/HolidayHeader';
+import { HolidayToolbar } from '../components/festival/HolidayToolbar';
 import {
   ACTIVITY_OPTIONS,
   calculateGoalDailyCalorieTarget,
@@ -77,6 +85,7 @@ export const HomePage: React.FC = () => {
   }, []);
 
   const now = new Date();
+  const festivalActive = isHolidayFestivalActive(now.getTime());
   const isEveningPromptHour = now.getHours() >= 20;
   const isSunday = now.getDay() === 0;
   const isFirstOfMonth = now.getDate() === 1;
@@ -346,8 +355,19 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {/* Holiday Top Pine Garland weaving under the status bar (Dec 25 - Jan 2) */}
+      {festivalActive && (
+        <div className="pt-[calc(env(safe-area-inset-top,0px))]">
+          <HolidayTopGarland />
+        </div>
+      )}
+
       {/* Balanced Dead-Center Home Header: Hamburger (Left) | ΛRC 616 (True Center) | Profile Avatar (Right) */}
-      <header className="relative flex items-center justify-between -mx-4 px-5 pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-3">
+      <header
+        className={`relative flex items-center justify-between -mx-4 px-5 pb-3 ${
+          festivalActive ? 'pt-1' : 'pt-[calc(env(safe-area-inset-top,0px)+12px)]'
+        }`}
+      >
         {/* Left: 3-line menu */}
         <button
           type="button"
@@ -359,7 +379,7 @@ export const HomePage: React.FC = () => {
           <Menu className="w-6 h-6" strokeWidth={1.5} />
         </button>
 
-        {/* Center: True dead-center ΛRC 616 wordmark */}
+        {/* Center: True dead-center ΛRC 616 wordmark + Twinkling Gold Star during Holiday Festival */}
         <button
           type="button"
           onClick={() => {
@@ -368,12 +388,13 @@ export const HomePage: React.FC = () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           aria-label="ARC 616 Home"
-          className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center arc-press"
+          className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center justify-center arc-press"
         >
+          {festivalActive && <HolidayHeaderStar />}
           <ArcLogo height={22} />
         </button>
 
-        {/* Right: Profile avatar + subtle sync dot */}
+        {/* Right: Profile avatar + subtle sync dot + Santa Hat during Holiday Festival */}
         <button
           type="button"
           onClick={() => setSecondaryView('profile')}
@@ -392,6 +413,7 @@ export const HomePage: React.FC = () => {
               <User className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
             )}
           </div>
+          {festivalActive && <SantaHatOverlay />}
           {showSyncedDot && (
             <span
               aria-label="Synced"
@@ -400,6 +422,9 @@ export const HomePage: React.FC = () => {
           )}
         </button>
       </header>
+
+      {/* Crimson & Gold Holiday Festival 2027 Countdown Ribbon Banner */}
+      {festivalActive && <HolidayCountdownBanner />}
 
       {/* Quiet Momentum Whisper */}
       {missedYesterday && (
@@ -487,9 +512,41 @@ export const HomePage: React.FC = () => {
           }
         }}
         data-testid="target-plan-hero-card"
-        className="rounded-[24px] arc-hero-card p-6 space-y-5 cursor-pointer arc-press"
+        className={`relative overflow-hidden rounded-[24px] arc-hero-card p-6 space-y-5 cursor-pointer arc-press ${
+          festivalActive ? 'holiday-hero-frame' : ''
+        }`}
       >
-        <div className="text-center space-y-2.5 pt-0.5">
+        {/* Woven Pine Needles, Red Berries & Warm Gold Fairy Lights Corner Trim */}
+        {festivalActive && (
+          <>
+            <svg
+              viewBox="0 0 360 16"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute top-0 inset-x-0 w-full h-3.5 opacity-90"
+              aria-hidden="true"
+            >
+              <path
+                d="M0,3 Q45,10 90,3 T180,3 T270,3 T360,3"
+                fill="none"
+                stroke="#2E7D32"
+                strokeWidth="3.5"
+                strokeDasharray="5 2.5"
+              />
+              {[24, 72, 120, 168, 216, 264, 312, 342].map((cx, i) => (
+                <circle
+                  key={cx}
+                  cx={cx}
+                  cy={i % 2 === 0 ? 5.5 : 4.2}
+                  r={i % 3 === 0 ? 2.4 : 1.9}
+                  fill={i % 3 === 0 ? '#D32F2F' : '#FFD700'}
+                  className={i % 3 !== 0 ? 'holiday-twinkle' : undefined}
+                />
+              ))}
+            </svg>
+          </>
+        )}
+
+        <div className="text-center space-y-2.5 pt-0.5 relative z-10">
           <div className="arc-eyebrow">
             {targetWeightDisplay !== null
               ? `DAILY TARGET · TO REACH ${targetWeightDisplay} ${unit.toUpperCase()}`
@@ -500,22 +557,61 @@ export const HomePage: React.FC = () => {
               {dailyTarget > 0 ? dailyTarget.toLocaleString() : '—'}
             </span>
             <span className="text-sm font-normal text-[#838D96] ml-1">kcal</span>
+            {/* Tiny Golden Santa Sleigh & Reindeer Silhouette */}
+            {festivalActive && (
+              <svg
+                viewBox="0 0 58 22"
+                className="w-11 h-4 ml-2 self-center text-[#FFD700] drop-shadow-[0_0_6px_rgba(255,215,0,0.45)] shrink-0"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                {/* Sleigh */}
+                <path d="M4,15 L18,15 C20,15 22,13 22,11 L19,11 L18,8 L10,8 L8,13 L4,13 Z" />
+                <path d="M2,17.5 C7,19 19,19 24,16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                {/* Reins */}
+                <line x1="21" y1="11" x2="36" y2="11" stroke="currentColor" strokeWidth="0.9" opacity="0.85" />
+                {/* Reindeer silhouette */}
+                <path d="M36,12 L44,11 L47,8 L49,8 L48,11 L51,11 L49,13 L47,17 L45,17 L45,14 L40,14 L38,17 L36,17 L37,13 Z" />
+                <path d="M47,8 L48,5 M47,8 L50,5.5" stroke="currentColor" strokeWidth="1" strokeLinecap="round" />
+                {/* Guiding star */}
+                <circle cx="54" cy="6" r="1.4" fill="#FFF8DC" />
+              </svg>
+            )}
           </div>
 
-          {/* Hairline Horizontal Eaten vs. Target Progress Bar */}
+          {/* Hairline Horizontal Eaten vs. Target Progress Bar (+ Glowing Golden Snowflake Thumb in Festival Mode) */}
           {dailyTarget > 0 && (
             <div className="max-w-[260px] mx-auto pt-1 space-y-1.5">
-              <div className="h-[3px] w-full rounded-full bg-[#1E2328] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#9CC8BA] shadow-[0_0_12px_rgba(156,200,186,0.4)] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  style={{ width: ringsMounted ? `${calorieProgressPct}%` : '0%' }}
-                />
+              <div className="relative flex items-center">
+                <div className="h-[3.5px] w-full rounded-full bg-[#1E2328] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      festivalActive
+                        ? 'bg-gradient-to-r from-[#D32F2F] via-[#F5B041] to-[#FFD700] shadow-[0_0_12px_rgba(255,215,0,0.55)]'
+                        : 'bg-[#9CC8BA] shadow-[0_0_12px_rgba(156,200,186,0.4)]'
+                    }`}
+                    style={{ width: ringsMounted ? `${calorieProgressPct}%` : '0%' }}
+                  />
+                </div>
+                {festivalActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -translate-x-1/2 text-[12px] leading-none text-[#FFD700] drop-shadow-[0_0_8px_rgba(255,215,0,0.9)] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none select-none"
+                    style={{
+                      left: ringsMounted
+                        ? `${Math.min(98, Math.max(4, calorieProgressPct))}%`
+                        : '4%',
+                    }}
+                  >
+                    ❄
+                  </span>
+                )}
               </div>
               <div className="flex items-center justify-between text-[11px] text-[#838D96] tabular-nums">
                 <span>
                   {todayCalories.toLocaleString()} / {dailyTarget.toLocaleString()} eaten
                 </span>
-                <span className="text-[#9CC8BA]">
+                <span className={festivalActive ? 'text-[#FFD700]' : 'text-[#9CC8BA]'}>
                   {remainingCaloriesToday > 0
                     ? `${remainingCaloriesToday.toLocaleString()} left`
                     : 'Target met'}
@@ -588,16 +684,39 @@ export const HomePage: React.FC = () => {
                     setShowReadinessBreakdown((v) => !v);
                   }
                 }}
-                className="rounded-[20px] arc-card p-4 flex flex-col justify-between gap-3 cursor-pointer arc-press"
+                className={`rounded-[20px] arc-card p-4 flex flex-col justify-between gap-3 cursor-pointer arc-press ${
+                  festivalActive ? 'border-[#FFD700]/25 shadow-[0_8px_28px_-12px_rgba(245,176,65,0.28)]' : ''
+                }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="arc-eyebrow">READINESS</span>
-                  <span className={statusBadgeClass}>{morningReadiness.status}</span>
+                  {festivalActive ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide bg-gradient-to-r from-[#D32F2F]/85 to-[#8E1B1B]/85 text-[#FFD700] border border-[#FFD700]/45 whitespace-nowrap">
+                      Festive Vitality
+                    </span>
+                  ) : (
+                    <span className={statusBadgeClass}>{morningReadiness.status}</span>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-center py-1">
                   <div className="relative w-[68px] h-[68px] flex items-center justify-center">
                     <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                      {festivalActive && (
+                        <defs>
+                          <linearGradient id="readinessFestiveGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#FFD700" />
+                            <stop offset="100%" stopColor="#F5B041" />
+                          </linearGradient>
+                          <filter id="readinessGoldGlow" x="-30%" y="-30%" width="160%" height="160%">
+                            <feGaussianBlur stdDeviation="1.8" result="blur" />
+                            <feMerge>
+                              <feMergeNode in="blur" />
+                              <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                          </filter>
+                        </defs>
+                      )}
                       <circle
                         cx="32"
                         cy="32"
@@ -611,13 +730,27 @@ export const HomePage: React.FC = () => {
                         cy="32"
                         r={radius}
                         fill="none"
-                        stroke={morningReadiness.status === 'Recover' ? '#D95F5F' : '#9CC8BA'}
-                        strokeWidth="3.2"
+                        stroke={
+                          festivalActive
+                            ? 'url(#readinessFestiveGold)'
+                            : morningReadiness.status === 'Recover'
+                            ? '#D95F5F'
+                            : '#9CC8BA'
+                        }
+                        filter={festivalActive ? 'url(#readinessGoldGlow)' : undefined}
+                        strokeWidth={festivalActive ? '3.8' : '3.2'}
                         strokeLinecap="round"
                         strokeDasharray={circumference}
                         strokeDashoffset={readinessOffset}
                         className="arc-ring-stroke"
                       />
+                      {festivalActive && (
+                        <>
+                          <circle cx="56" cy="18" r="1.5" fill="#FFD700" className="holiday-twinkle" />
+                          <circle cx="12" cy="50" r="1.3" fill="#FFF8DC" className="holiday-twinkle" />
+                          <circle cx="52" cy="52" r="1.4" fill="#F5B041" className="holiday-twinkle" />
+                        </>
+                      )}
                     </svg>
                     <span className="absolute text-xl font-semibold tracking-[-0.03em] text-[#F2F4F5] tabular-nums">
                       {morningReadiness.score}
@@ -964,12 +1097,8 @@ export const HomePage: React.FC = () => {
         personalRecords={personalRecords}
       />
 
-      {/* Quiet Footer Anchor */}
-      <footer className="pt-6 pb-4 text-center">
-        <p className="text-[10px] tracking-[0.24em] text-[#838D96]/60 uppercase">
-          ARC 616 · BUILT IN SILENCE
-        </p>
-      </footer>
+      {/* Interactive Holiday Festival Toolbar (Let It Snow + Tap Cheer) — Zero footer branding text */}
+      {festivalActive && <HolidayToolbar />}
 
       {/* BMR & Metabolic Breakdown Bottom Sheet */}
       {showBmrSheet && (
