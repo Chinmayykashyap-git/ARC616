@@ -110,6 +110,7 @@ const ViewRouter: React.FC = () => {
     handleSignOut,
     activeTab,
     secondaryView,
+    setSecondaryView,
     profile,
     latestWeightKg,
     upsertDailyCheckIn,
@@ -235,16 +236,52 @@ const ViewRouter: React.FC = () => {
       }
     };
 
+    const handleIncomingAppUrl = async (rawUrl: string | undefined | null) => {
+      if (removed || !rawUrl) return;
+      const lower = rawUrl.trim().toLowerCase();
+
+      // Home Screen Widget Quick Action: "+" -> jump directly into Meals logger
+      if (lower.startsWith('arc616://log-meal')) {
+        setSecondaryView('meals');
+        return;
+      }
+
+      // Home Screen Widget Quick Action: "↻" -> trigger Health Connect steps refresh
+      if (lower.startsWith('arc616://refresh-steps')) {
+        const activeWeight = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
+        const res = await syncTodayStepsFromHealthConnect({
+          heightCm: profile.heightCm,
+          weightKg: activeWeight,
+          silentOnly: false,
+        });
+        if (!removed && res.available && res.granted && res.steps !== null) {
+          await upsertDailyCheckIn(getTodayLocalIso(), {
+            steps: res.steps,
+            stepsSource: 'health_connect',
+            stepsUpdatedAt: res.syncedAt || new Date().toISOString(),
+          });
+          showToast(`Widget refreshed · ${res.steps.toLocaleString()} steps`);
+        } else if (!removed && res.reason) {
+          showToast(res.reason);
+        }
+        return;
+      }
+
+      if (isArc616OAuthCallbackUrl(rawUrl)) {
+        await handleOAuthCallback(rawUrl);
+      }
+    };
+
     // 1. Warm return listener when app stays resident in memory
     const listenerPromise = CapApp.addListener('appUrlOpen', ({ url }) => {
-      handleOAuthCallback(url);
+      handleIncomingAppUrl(url);
     });
 
     // 2. Cold-start launch URL check if Android killed the WebView while Chrome was open
     CapApp.getLaunchUrl()
       .then((launch) => {
         if (launch?.url) {
-          handleOAuthCallback(launch.url);
+          handleIncomingAppUrl(launch.url);
         }
       })
       .catch(() => {
@@ -255,7 +292,17 @@ const ViewRouter: React.FC = () => {
       removed = true;
       listenerPromise.then((handle) => handle.remove()).catch(() => {});
     };
-  }, [applyOAuthSession, setAuthError, setAuthStatus, showToast]);
+  }, [
+    applyOAuthSession,
+    latestWeightKg,
+    profile.heightCm,
+    profile.startingWeightKg,
+    setAuthError,
+    setAuthStatus,
+    setSecondaryView,
+    showToast,
+    upsertDailyCheckIn,
+  ]);
 
   // Silent Health Connect Step Auto-Sync on Android app launch / resume (ONLY if permission already granted)
   useEffect(() => {

@@ -39,7 +39,29 @@
                 <data android:scheme="arc616" android:host="login-callback" />
             </intent-filter>
 
+            <!-- Custom Deep Links for Home Screen Widget Quick Actions -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arc616" android:host="log-meal" />
+                <data android:scheme="arc616" android:host="refresh-steps" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Native 4x2 Biometric Home Screen Widget -->
+        <receiver
+            android:name=".Arc616WidgetProvider"
+            android:exported="true"
+            android:label="ARC 616 Tracker">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/arc616_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

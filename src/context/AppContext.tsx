@@ -64,11 +64,16 @@ import {
   verifyConnectivity,
 } from '../services/syncEngine';
 import { supabase } from '../services/supabaseClient';
-import { calculateEpley1RM, computeActiveStreak } from '../services/calculations';
+import {
+  calculateEpley1RM,
+  calculateGoalDailyCalorieTarget,
+  computeActiveStreak,
+} from '../services/calculations';
 import { createEmptyUserProfile } from '../data/seedProfile';
 import { FEMALE_LIGHT_TONE_DAYS, LIGHT_TONE_PACING_REMINDER } from '../data/femaleWorkouts';
 import { INSTALL_DISMISSED_KEY, isRunningStandalone } from '../components/pwa/InstallAppPrompt';
 import { isNativeAndroidPlatform } from '../utils/nativePlatform';
+import { syncHomeWidget } from '../utils/homeWidget';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -1156,6 +1161,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [bodyMetrics, profile.startingWeightKg]);
 
   const activeStreak = useMemo(() => computeActiveStreak(workouts, bodyMetrics), [bodyMetrics, workouts]);
+
+  // Automatically sync live calories, protein, steps, and workout split to the native Android 4x2 widget
+  const lastWidgetSigRef = useRef<string>('');
+  useEffect(() => {
+    if (!ready || needsOnboarding || !isNativeAndroidPlatform()) return;
+
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+
+    const todayMetric = bodyMetrics.find((m) => m.date === todayIso && !m.deleted);
+    const todayMeals = todayMetric?.meals || [];
+    const eatenCals =
+      todayMeals.length > 0
+        ? todayMeals.reduce((sum, m) => sum + (m.calories || 0), 0)
+        : todayMetric?.caloriesConsumed || 0;
+    const eatenProt =
+      todayMeals.length > 0
+        ? todayMeals.reduce((sum, m) => sum + (m.protein || 0), 0)
+        : todayMetric?.proteinGrams || 0;
+    const steps = Math.max(0, Math.round(todayMetric?.steps || 0));
+
+    const activeWeightKg = latestWeightKg > 0 ? latestWeightKg : profile.startingWeightKg;
+    const plan = calculateGoalDailyCalorieTarget({
+      weightKg: activeWeightKg,
+      heightCm: profile.heightCm,
+      age: profile.age && profile.age > 0 ? profile.age : 25,
+      sex: profile.sex === 'Female' ? 'Female' : 'Male',
+      activityLevel: profile.activityLevel || 'moderate',
+      targetWeightKg: profile.targetWeightKg,
+      targetDate: profile.targetDate,
+      todayIso,
+      customDailyCalorieGoal: profile.dailyCalorieTarget,
+      useCustomOverride: profile.useCustomCalorieTarget,
+    });
+
+    const calorieTarget = plan.dailyTarget > 0 ? plan.dailyTarget : profile.dailyCalorieTarget || 2000;
+    const caloriesLeft = Math.max(0, calorieTarget - eatenCals);
+    const proteinTarget = profile.proteinTargetMin > 0 ? profile.proteinTargetMin : 150;
+    const proteinLeft = Math.max(0, proteinTarget - eatenProt);
+    const dailyStepGoal =
+      profile.dailyStepGoal && profile.dailyStepGoal > 0 ? profile.dailyStepGoal : 10000;
+
+    // Derive compact workout split pill ("Push • Next", "Upper • Live", or "Day 1 • Done")
+    const todayRoutine =
+      routines.find((r) => r.dayNumber === profile.currentCycleDay) || routines[0];
+    const completedToday = workouts.some(
+      (w) => !w.deleted && (w.completedAt || w.startedAt).slice(0, 10) === todayIso
+    );
+    let workoutSplit = 'ARC 616 • Next';
+    if (activeWorkout) {
+      const label = (activeWorkout.routineTitle || `Day ${activeWorkout.dayNumber}`).split(/[—–-]/)[0].trim();
+      workoutSplit = `${label.slice(0, 12)} • Live`;
+    } else if (todayRoutine) {
+      const shortLabel = (todayRoutine.shortTitle || todayRoutine.title || `Day ${todayRoutine.dayNumber}`)
+        .split(/[—–-]/)[0]
+        .trim();
+      workoutSplit = `${shortLabel.slice(0, 12)} • ${completedToday ? 'Done' : 'Next'}`;
+    }
+
+    const sig = `${caloriesLeft}|${calorieTarget}|${proteinLeft}|${proteinTarget}|${steps}|${dailyStepGoal}|${workoutSplit}`;
+    if (lastWidgetSigRef.current === sig) return;
+    lastWidgetSigRef.current = sig;
+
+    syncHomeWidget({
+      caloriesLeft,
+      calorieTarget,
+      proteinLeft,
+      proteinTarget,
+      steps,
+      dailyStepGoal,
+      workoutSplit,
+      timestamp,
+    });
+  }, [
+    activeWorkout,
+    bodyMetrics,
+    latestWeightKg,
+    needsOnboarding,
+    profile,
+    ready,
+    routines,
+    workouts,
+  ]);
 
   const finishActiveWorkout = useCallback(
     async (stepsCompleted?: number) => {
