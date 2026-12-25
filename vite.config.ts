@@ -2,11 +2,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const isCapacitorBuild = process.env.CAPACITOR_BUILD === 'true';
+
 export default defineConfig({
-  base: '/ARC616/',
+  base: isCapacitorBuild ? './' : '/ARC616/',
   plugins: [
     react(),
     VitePWA({
+      disable: isCapacitorBuild,
       registerType: 'autoUpdate',
       includeAssets: [
         'icon.svg',

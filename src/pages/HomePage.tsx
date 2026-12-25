@@ -5,9 +5,11 @@ import {
   Droplets,
   Dumbbell,
   Flame,
+  Footprints,
   Menu,
   Moon,
   Play,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   User,
@@ -24,6 +26,7 @@ import { NightLogSheet } from '../components/checkin/NightLogSheet';
 import { ReviewStoryModal, ReviewStoryType } from '../components/review/ReviewStoryModal';
 import { calculateMorningReadiness } from '../utils/readinessScore';
 import { evaluateDeloadNudge } from '../utils/deloadNudge';
+import { isNativeCapacitorApp, syncTodayHealthConnectSteps } from '../utils/healthSteps';
 import {
   ACTIVITY_OPTIONS,
   calculateGoalDailyCalorieTarget,
@@ -57,6 +60,7 @@ export const HomePage: React.FC = () => {
     setMoreOpen,
     updateProfile,
     upsertDailyCheckIn,
+    showToast,
   } = useApp();
 
   const [checkInFocus] = useState<'weight' | 'steps' | 'calories' | null>(null);
@@ -64,6 +68,9 @@ export const HomePage: React.FC = () => {
   const [showNightLog, setShowNightLog] = useState(false);
   const [showReadinessBreakdown, setShowReadinessBreakdown] = useState(false);
   const [ringsMounted, setRingsMounted] = useState(false);
+  const [syncingNativeSteps, setSyncingNativeSteps] = useState(false);
+  const [nativeStepsSynced, setNativeStepsSynced] = useState(false);
+  const isNativeApp = isNativeCapacitorApp();
   const [activeReviewStory, setActiveReviewStory] = useState<{
     type: ReviewStoryType;
     yearMonthOverride?: string;
@@ -338,6 +345,23 @@ export const HomePage: React.FC = () => {
       startLightToneWorkout(lightDay);
     } else if (todayRoutine) {
       startWorkoutForDay(todayRoutine.dayNumber);
+    }
+  };
+
+  const handleQuickNativeStepSync = async () => {
+    if (!isNativeApp || syncingNativeSteps) return;
+    setSyncingNativeSteps(true);
+    try {
+      const res = await syncTodayHealthConnectSteps();
+      if (res.available && res.steps !== null) {
+        await upsertDailyCheckIn(todayLocalIso, { steps: res.steps });
+        setNativeStepsSynced(true);
+        showToast(`Synced ${res.steps.toLocaleString()} steps`);
+      } else {
+        showToast(res.reason || 'Health Connect unavailable');
+      }
+    } finally {
+      setSyncingNativeSteps(false);
     }
   };
 
@@ -750,6 +774,32 @@ export const HomePage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {/* Native Android Health Connect Step Sync Pill (Hidden on Web/PWA) */}
+      {isNativeApp && (
+        <div className="flex justify-end -mt-1">
+          <button
+            type="button"
+            disabled={syncingNativeSteps}
+            onClick={handleQuickNativeStepSync}
+            data-testid="home-sync-steps-pill"
+            className="min-h-[34px] px-3.5 rounded-full arc-card inline-flex items-center gap-1.5 text-[11px] font-medium text-[#9CC8BA] arc-press disabled:opacity-50"
+          >
+            {syncingNativeSteps ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+            ) : (
+              <Footprints className="w-3.5 h-3.5" strokeWidth={1.5} />
+            )}
+            <span>
+              {syncingNativeSteps
+                ? 'Syncing Steps…'
+                : nativeStepsSynced
+                ? 'Steps synced'
+                : 'Sync Steps'}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Subtle Post-8 PM Night Log Prompt (if today's night log isn't saved yet) */}
       {isEveningPromptHour && !todayMetric?.nightLoggedAt && (

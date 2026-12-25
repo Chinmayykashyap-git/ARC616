@@ -6,8 +6,10 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Footprints,
   LogOut,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Scale,
@@ -19,6 +21,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PhysiqueComparisonView } from '../components/comparisons/PhysiqueComparisonView';
+import {
+  isNativeCapacitorApp,
+  syncTodayHealthConnectSteps,
+} from '../utils/healthSteps';
 import {
   ACTIVITY_OPTIONS,
   calculateBMR,
@@ -61,6 +67,7 @@ export const ProfilePage: React.FC = () => {
     latestWeightKg,
     updateProfile,
     logBodyMetric,
+    upsertDailyCheckIn,
     addProgressPhoto,
     removeProgressPhoto,
     resetApp,
@@ -113,8 +120,28 @@ export const ProfilePage: React.FC = () => {
   const [photoNotes, setPhotoNotes] = useState('');
 
   const [confirmReset, setConfirmReset] = useState(false);
+  const [syncingSteps, setSyncingSteps] = useState(false);
+  const [stepsSyncedCount, setStepsSyncedCount] = useState<number | null>(null);
+  const isNativeApp = isNativeCapacitorApp();
   const photoInputRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
+
+  const handleSyncHealthSteps = async () => {
+    if (!isNativeApp || syncingSteps) return;
+    setSyncingSteps(true);
+    try {
+      const res = await syncTodayHealthConnectSteps();
+      if (res.available && res.steps !== null) {
+        await upsertDailyCheckIn(todayIso, { steps: res.steps });
+        setStepsSyncedCount(res.steps);
+        showToast(`Synced ${res.steps.toLocaleString()} steps from Health Connect`);
+      } else {
+        showToast(res.reason || 'Health Connect step sync unavailable');
+      }
+    } finally {
+      setSyncingSteps(false);
+    }
+  };
 
   const onBackupImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -377,6 +404,45 @@ export const ProfilePage: React.FC = () => {
           </button>
           <input ref={backupFileRef} type="file" accept="application/json" className="hidden" onChange={onBackupImport} />
         </div>
+      </div>
+
+      {/* Health Connect Automatic Step Sync (Native Android with clean web fallback) */}
+      <div
+        data-testid="health-connect-steps-card"
+        className="rounded-[20px] arc-card p-4 flex items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center shrink-0">
+            <Footprints className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[#F2F4F5]">Health Connect Steps</div>
+            <div className="text-xs text-[#838D96] truncate tabular-nums">
+              {isNativeApp
+                ? stepsSyncedCount !== null
+                  ? `${stepsSyncedCount.toLocaleString()} steps synced today`
+                  : 'Sync today’s step count automatically from Android'
+                : 'Manual mode on web — log steps in Daily Check-In'}
+            </div>
+          </div>
+        </div>
+
+        {isNativeApp ? (
+          <button
+            type="button"
+            disabled={syncingSteps}
+            onClick={handleSyncHealthSteps}
+            data-testid="sync-health-steps-btn"
+            className="min-h-[36px] px-3.5 rounded-full bg-[#9CC8BA]/12 text-[#9CC8BA] border border-[#9CC8BA]/20 text-xs font-medium inline-flex items-center gap-1.5 shrink-0 arc-press disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingSteps ? 'animate-spin' : ''}`} strokeWidth={1.5} />
+            {syncingSteps ? 'Syncing…' : stepsSyncedCount !== null ? 'Steps synced' : 'Sync Steps'}
+          </button>
+        ) : (
+          <span className="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#838D96] shrink-0">
+            Manual mode on web
+          </span>
+        )}
       </div>
 
       {/* Edit Profile Form */}
