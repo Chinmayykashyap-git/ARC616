@@ -497,7 +497,7 @@ export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm backdrop-fade flex items-end justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Daily Night Log"
@@ -505,7 +505,7 @@ export const NightLogSheet: React.FC<Props> = ({ open, onClose, initialDate }) =
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] view-transition"
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] arc-glass-sheet sheet-slide-up p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]"
       >
         {/* Top Bar */}
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.05]">

@@ -133,9 +133,9 @@ export const MeasurementsSheet: React.FC = () => {
   };
 
   const whtrBadgeClass = (tone: WaistHeightStatus['tone']) => {
-    if (tone === 'sage') return 'bg-[#9CC8BA]/15 text-[#9CC8BA] border-[#9CC8BA]/35';
-    if (tone === 'danger') return 'bg-[#D95F5F]/15 text-[#D95F5F] border-[#D95F5F]/35';
-    return 'bg-[#1E2328] text-[#F2F4F5] border-white/15';
+    if (tone === 'sage') return 'bg-[#9CC8BA]/12 text-[#9CC8BA] border-[#9CC8BA]/20';
+    if (tone === 'danger') return 'bg-[#D95F5F]/12 text-[#D95F5F] border-[#D95F5F]/20';
+    return 'bg-white/[0.05] text-[#F2F4F5] border-white/[0.08]';
   };
 
   return (
@@ -143,20 +143,18 @@ export const MeasurementsSheet: React.FC = () => {
       {/* Waist-to-Height Ratio Hero Strip */}
       <div
         data-testid="whtr-summary-card"
-        className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3"
+        className="rounded-[24px] arc-hero-card p-5 space-y-3"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-              WAIST-TO-HEIGHT RATIO
-            </div>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-3xl font-semibold text-white tabular-nums tracking-[-0.02em]">
+            <div className="arc-eyebrow">WAIST-TO-HEIGHT RATIO</div>
+            <div className="flex items-baseline gap-2.5 mt-1">
+              <span className="text-3xl font-semibold text-[#F2F4F5] tabular-nums tracking-[-0.03em]">
                 {latestWHtR ? latestWHtR.ratio.toFixed(2) : '—'}
               </span>
               {latestWHtR && (
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${whtrBadgeClass(
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium tracking-wide border ${whtrBadgeClass(
                     latestWHtR.tone
                   )}`}
                 >
@@ -165,8 +163,8 @@ export const MeasurementsSheet: React.FC = () => {
               )}
             </div>
           </div>
-          <div className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-            <Ruler className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+          <div className="w-9 h-9 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center shrink-0">
+            <Ruler className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
           </div>
         </div>
 
@@ -221,8 +219,9 @@ export const MeasurementsSheet: React.FC = () => {
 
       {/* Periodic Tape Log Form */}
       <form
+        id="measurements-log-form"
         onSubmit={handleSave}
-        className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3.5"
+        className="rounded-[20px] arc-card p-4 space-y-3.5"
       >
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -336,11 +335,22 @@ export const MeasurementsSheet: React.FC = () => {
         </div>
 
         {sortedMeasurements.length === 0 ? (
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-5 text-center space-y-1">
-            <div className="text-sm font-medium text-white">No tape measurements yet</div>
+          <div className="rounded-[20px] arc-card p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center mx-auto">
+              <Ruler className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
+            </div>
             <p className="text-xs text-[#838D96]">
-              Log your waist and body tape once a month to track Waist-to-Height Ratio and recomposition.
+              No tape measurements yet. Log once a month to track Waist-to-Height Ratio.
             </p>
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('measurements-log-form')?.scrollIntoView({ behavior: 'smooth' })
+              }
+              className="min-h-[36px] px-4 rounded-full bg-[#9CC8BA]/12 text-[#9CC8BA] border border-[#9CC8BA]/20 text-xs font-medium arc-press"
+            >
+              Log Measurements
+            </button>
           </div>
         ) : (
           <div className="space-y-2">

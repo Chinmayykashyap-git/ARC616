@@ -193,29 +193,27 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
   return (
     <div
       data-testid="consistency-heatmap"
-      className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3.5"
+      className="rounded-[20px] arc-card p-4 space-y-3.5"
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#838D96]">
-            CONSISTENCY · 12 WEEKS
-          </div>
-          <h3 className="text-base font-semibold text-white leading-tight mt-0.5">
+          <div className="arc-eyebrow">CONSISTENCY · 12 WEEKS</div>
+          <h3 className="text-base font-semibold text-[#F2F4F5] leading-tight mt-0.5">
             Streak Heatmap
           </h3>
         </div>
 
         {/* Current & Best Streak Telemetry */}
         <div className="flex items-center gap-2 shrink-0 tabular-nums">
-          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] px-2.5 py-1.5 text-right">
+          <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] px-2.5 py-1.5 text-right">
             <div className="text-[9px] uppercase tracking-[0.14em] text-[#838D96] flex items-center justify-end gap-1">
-              <Flame className="w-2.5 h-2.5 text-[#9CC8BA]" /> Current
+              <Flame className="w-2.5 h-2.5 text-[#9CC8BA]" strokeWidth={1.5} /> Current
             </div>
             <div className="text-xs font-semibold text-[#9CC8BA]">{currentStreak}d</div>
           </div>
-          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] px-2.5 py-1.5 text-right">
+          <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] px-2.5 py-1.5 text-right">
             <div className="text-[9px] uppercase tracking-[0.14em] text-[#838D96]">Best</div>
-            <div className="text-xs font-semibold text-white">{bestStreak}d</div>
+            <div className="text-xs font-semibold text-[#F2F4F5]">{bestStreak}d</div>
           </div>
         </div>
       </div>
@@ -304,7 +302,7 @@ export const ProofLedger: React.FC<ProofLedgerProps> = ({
           <div className="text-right text-[11px] shrink-0 space-y-0.5 tabular-nums">
             {selectedCell.workout && !selectedCell.workout.isRecoverySession && (
               <div className="text-[#9CC8BA] font-semibold flex items-center justify-end gap-1">
-                {selectedCell.hasPR && <Trophy className="w-3 h-3 text-white" />}
+                {selectedCell.hasPR && <Trophy className="w-3 h-3 text-[#F2F4F5]" strokeWidth={1.5} />}
                 {Math.round(toDisplayWeight(selectedCell.workout.totalVolumeKg, unit)).toLocaleString()}{' '}
                 {unit}
               </div>

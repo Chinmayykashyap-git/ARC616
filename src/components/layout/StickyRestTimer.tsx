@@ -50,10 +50,10 @@ export const StickyRestTimer: React.FC = () => {
       className={`fixed left-1/2 -translate-x-1/2 ${bottomPositionClass} z-40 w-[calc(100%-1.5rem)] max-w-md`}
     >
       <div
-        className={`rounded-2xl bg-[#14181B] border overflow-hidden transition-all duration-200 ${
+        className={`rounded-[20px] arc-card overflow-hidden transition-all duration-200 ${
           restTimer.justFinished
-            ? 'border-[#9CC8BA] arc-pulse'
-            : 'border-[#1E2328]'
+            ? 'border-[#9CC8BA]/60 arc-pulse'
+            : ''
         }`}
       >
         {/* Thin #9CC8BA Progress Bar */}
@@ -76,7 +76,7 @@ export const StickyRestTimer: React.FC = () => {
                 className={`w-4 h-4 ${
                   restTimer.justFinished ? 'text-[#9CC8BA] animate-pulse' : 'text-[#9CC8BA]'
                 }`}
-                strokeWidth={1.75}
+                strokeWidth={1.5}
               />
             </div>
             <div className="min-w-0">
@@ -118,7 +118,7 @@ export const StickyRestTimer: React.FC = () => {
               data-testid="rest-timer-skip"
               className="min-h-[34px] px-2.5 rounded-full bg-[#1E2328] text-[11px] font-medium text-white inline-flex items-center gap-1 active:scale-95 transition"
             >
-              <SkipForward className="w-3 h-3 text-[#838D96]" strokeWidth={1.75} />
+              <SkipForward className="w-3 h-3 text-[#838D96]" strokeWidth={1.5} />
               Skip
             </button>
             <button
@@ -167,11 +167,11 @@ export const StickyRestTimer: React.FC = () => {
               >
                 {restTimer.running ? (
                   <>
-                    <Pause className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} /> Pause
+                    <Pause className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.5} /> Pause
                   </>
                 ) : (
                   <>
-                    <Play className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} /> Resume
+                    <Play className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.5} /> Resume
                   </>
                 )}
               </button>
@@ -180,19 +180,19 @@ export const StickyRestTimer: React.FC = () => {
                 type="button"
                 onClick={toggleRestTimerMute}
                 data-testid="rest-timer-mute-toggle"
-                className={`min-h-[36px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 active:scale-[0.98] transition ${
+                className={`min-h-[36px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 arc-press transition ${
                   restTimer.muted
-                    ? 'bg-[#0B0D0F] border-[#1E2328] text-[#838D96]'
-                    : 'bg-[#1E2328] border-[#9CC8BA]/30 text-[#9CC8BA]'
+                    ? 'bg-[#0B0D0F] border-white/[0.06] text-[#838D96]'
+                    : 'bg-[#9CC8BA]/12 border-[#9CC8BA]/20 text-[#9CC8BA]'
                 }`}
               >
                 {restTimer.muted ? (
                   <>
-                    <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} /> Muted
+                    <VolumeX className="w-3.5 h-3.5" strokeWidth={1.5} /> Muted
                   </>
                 ) : (
                   <>
-                    <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Chime On
+                    <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} /> Chime On
                   </>
                 )}
               </button>

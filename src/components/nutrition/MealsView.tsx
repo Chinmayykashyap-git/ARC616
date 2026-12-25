@@ -11,6 +11,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Utensils,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { generateUUID } from '../../db/database';
@@ -363,11 +364,11 @@ export const MealsView: React.FC = () => {
   return (
     <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
       {/* Top Summary Card */}
-      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-4">
+      <div className="rounded-[24px] arc-hero-card p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96] flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} />
+            <div className="arc-eyebrow flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.5} />
               DAILY NUTRITION
             </div>
             <div className="text-xs text-[#838D96] tabular-nums mt-0.5">
@@ -375,19 +376,19 @@ export const MealsView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-0.5 rounded-full bg-[#1E2328] px-1 py-0.5">
+          <div className="flex items-center gap-0.5 rounded-full bg-[#1E2328] border border-white/[0.05] px-1 py-0.5">
             <button
               type="button"
               onClick={() => {
                 setSelectedDate((d) => shiftDate(d, -1));
                 closeForm();
               }}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[#838D96] hover:text-white"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-[#838D96] hover:text-[#F2F4F5]"
               aria-label="Previous day"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
-            <span className="text-[11px] font-medium text-white px-1 tabular-nums">
+            <span className="text-[11px] font-medium text-[#F2F4F5] px-1 tabular-nums">
               {selectedDate === todayIso ? 'Today' : selectedDate.slice(5)}
             </span>
             <button
@@ -397,31 +398,40 @@ export const MealsView: React.FC = () => {
                 setSelectedDate((d) => (d < todayIso ? shiftDate(d, 1) : d));
                 closeForm();
               }}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[#838D96] hover:text-white disabled:opacity-30"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-[#838D96] hover:text-[#F2F4F5] disabled:opacity-30"
               aria-label="Next day"
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           </div>
         </div>
 
         {/* 4 Live Totals */}
         <div className="grid grid-cols-4 gap-2 tabular-nums">
-          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-            <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">kcal</div>
-            <div className="text-lg font-semibold text-white mt-0.5">{totals.calories}</div>
+          <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+            <div className="arc-eyebrow">kcal</div>
+            <div className="text-lg font-semibold tracking-[-0.03em] text-[#F2F4F5] mt-0.5">{totals.calories}</div>
           </div>
-          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-            <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Protein</div>
-            <div className="text-lg font-semibold text-[#9CC8BA] mt-0.5">{totals.protein}g</div>
+          <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+            <div className="arc-eyebrow">Protein</div>
+            <div className="text-lg font-semibold tracking-[-0.03em] text-[#9CC8BA] mt-0.5">
+              {totals.protein}
+              <span className="text-[11px] font-normal text-[#838D96] ml-0.5">g</span>
+            </div>
           </div>
-          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-            <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Carbs</div>
-            <div className="text-lg font-semibold text-white mt-0.5">{totals.carbs}g</div>
+          <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+            <div className="arc-eyebrow">Carbs</div>
+            <div className="text-lg font-semibold tracking-[-0.03em] text-[#F2F4F5] mt-0.5">
+              {totals.carbs}
+              <span className="text-[11px] font-normal text-[#838D96] ml-0.5">g</span>
+            </div>
           </div>
-          <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-            <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Fat</div>
-            <div className="text-lg font-semibold text-white mt-0.5">{totals.fat}g</div>
+          <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+            <div className="arc-eyebrow">Fat</div>
+            <div className="text-lg font-semibold tracking-[-0.03em] text-[#F2F4F5] mt-0.5">
+              {totals.fat}
+              <span className="text-[11px] font-normal text-[#838D96] ml-0.5">g</span>
+            </div>
           </div>
         </div>
 
@@ -461,18 +471,18 @@ export const MealsView: React.FC = () => {
               className="w-full flex items-center justify-between gap-2 text-left"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+                <Sparkles className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />
                 <div className="min-w-0">
-                  <span className="text-xs font-semibold text-white">Fill Protein Gap</span>
+                  <span className="text-xs font-semibold text-[#F2F4F5]">Fill Protein Gap</span>
                   <span className="text-[11px] text-[#838D96] ml-2 tabular-nums">
                     {remainingProtein}g P left · {remainingCalories} kcal budget
                   </span>
                 </div>
               </div>
               {proteinGapOpen ? (
-                <ChevronUp className="w-4 h-4 text-[#838D96] shrink-0" />
+                <ChevronUp className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.5} />
               ) : (
-                <ChevronDown className="w-4 h-4 text-[#838D96] shrink-0" />
+                <ChevronDown className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.5} />
               )}
             </button>
 
@@ -640,25 +650,34 @@ export const MealsView: React.FC = () => {
         </div>
 
         {meals.length === 0 ? (
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-5 text-center space-y-1">
-            <div className="text-sm font-medium text-white">No meals logged yet</div>
+          <div className="rounded-[20px] arc-card p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center mx-auto">
+              <Utensils className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
+            </div>
             <p className="text-xs text-[#838D96]">
-              Tap Add Meal above or pick any Indian meal preset below to log Meal 1.
+              No meals logged yet for {selectedDate === todayIso ? 'today' : selectedDate}.
             </p>
+            <button
+              type="button"
+              onClick={openAddForm}
+              className="min-h-[36px] px-4 rounded-full bg-[#9CC8BA]/12 text-[#9CC8BA] border border-[#9CC8BA]/20 text-xs font-medium arc-press"
+            >
+              + Add Meal 1
+            </button>
           </div>
         ) : (
           <div className="space-y-2">
             {meals.map((meal) => (
               <div
                 key={meal.id}
-                className="rounded-2xl bg-[#14181B] border border-[#1E2328] px-3.5 py-3 flex items-center justify-between gap-2.5"
+                className="rounded-[20px] arc-card px-3.5 py-3 flex items-center justify-between gap-2.5"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] font-medium text-[#9CC8BA] shrink-0 tabular-nums">
+                    <span className="arc-pill-sage shrink-0 tabular-nums">
                       Meal {meal.mealNumber}
                     </span>
-                    <span className="text-sm font-medium text-white truncate">{meal.name}</span>
+                    <span className="text-sm font-medium text-[#F2F4F5] truncate">{meal.name}</span>
                   </div>
                   <div className="text-xs text-[#838D96] tabular-nums">
                     {meal.calories} kcal · {meal.protein}g P · {meal.carbs}g C · {meal.fat}g F
@@ -670,17 +689,17 @@ export const MealsView: React.FC = () => {
                     type="button"
                     onClick={() => openEditForm(meal)}
                     aria-label={`Edit Meal ${meal.mealNumber}`}
-                    className="w-9 h-9 rounded-xl bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-white active:scale-[0.98]"
+                    className="w-9 h-9 rounded-xl bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-[#F2F4F5] arc-press"
                   >
-                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteMeal(meal.id)}
                     aria-label={`Delete Meal ${meal.mealNumber}`}
-                    className="w-9 h-9 rounded-xl bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-[#D95F5F] active:scale-[0.98]"
+                    className="w-9 h-9 rounded-xl bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-[#D95F5F] arc-press"
                   >
-                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
               </div>

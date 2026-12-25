@@ -183,8 +183,8 @@ export const AnalyticsPage: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] tracking-[0.2em] uppercase text-[#838D96]">BIOMETRICS & TELEMETRY</div>
-          <h1 className="text-xl font-semibold text-white mt-0.5">Analytics</h1>
+          <div className="arc-eyebrow">BIOMETRICS & TELEMETRY</div>
+          <h1 className="text-xl font-semibold text-[#F2F4F5] mt-0.5">Analytics</h1>
         </div>
       </div>
 
@@ -194,26 +194,26 @@ export const AnalyticsPage: React.FC = () => {
           type="button"
           onClick={() => setReviewStoryType('weekly')}
           data-testid="open-weekly-review-btn"
-          className="min-h-[46px] px-3.5 rounded-2xl bg-[#14181B] border border-[#1E2328] flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          className="min-h-[50px] px-3.5 rounded-[20px] arc-card flex items-center justify-between gap-2 text-left arc-press"
         >
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-white truncate">Weekly Review</div>
+            <div className="text-xs font-semibold text-[#F2F4F5] truncate">Weekly Review</div>
             <div className="text-[10px] text-[#838D96]">6-slide recap</div>
           </div>
-          <Sparkles className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+          <Sparkles className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />
         </button>
 
         <button
           type="button"
           onClick={() => setReviewStoryType('monthly')}
           data-testid="open-monthly-review-btn"
-          className="min-h-[46px] px-3.5 rounded-2xl bg-[#14181B] border border-[#1E2328] flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          className="min-h-[50px] px-3.5 rounded-[20px] arc-card flex items-center justify-between gap-2 text-left arc-press"
         >
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-white truncate">Monthly Review</div>
+            <div className="text-xs font-semibold text-[#F2F4F5] truncate">Monthly Review</div>
             <div className="text-[10px] text-[#838D96]">7-slide recap</div>
           </div>
-          <CalendarDays className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.75} />
+          <CalendarDays className="w-4 h-4 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />
         </button>
       </div>
 
@@ -267,18 +267,24 @@ export const AnalyticsPage: React.FC = () => {
       {(filter === 'all' || filter === 'biometrics') && (
         <>
           {/* Weight & Calorie Deficit Combined Card */}
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+          <div className="rounded-[20px] arc-card p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-                  WEIGHT & CALORIE DEFICIT
-                </div>
-                <div className="text-lg font-semibold text-white tabular-nums mt-0.5">
-                  {firstW !== undefined && lastW !== undefined
-                    ? `${firstW} ${unit} → ${lastW} ${unit}`
-                    : activeWeightKg > 0
-                    ? `${toDisplayWeight(activeWeightKg, unit)} ${unit}`
-                    : 'No weigh-ins yet'}
+                <div className="arc-eyebrow">WEIGHT & CALORIE DEFICIT</div>
+                <div className="text-lg font-semibold tracking-[-0.03em] text-[#F2F4F5] tabular-nums mt-0.5">
+                  {firstW !== undefined && lastW !== undefined ? (
+                    <>
+                      {firstW} → {lastW}
+                      <span className="text-sm font-normal text-[#838D96] ml-1">{unit}</span>
+                    </>
+                  ) : activeWeightKg > 0 ? (
+                    <>
+                      {toDisplayWeight(activeWeightKg, unit)}
+                      <span className="text-sm font-normal text-[#838D96] ml-1">{unit}</span>
+                    </>
+                  ) : (
+                    'No weigh-ins yet'
+                  )}
                 </div>
                 <div className="text-xs text-[#9CC8BA] tabular-nums mt-0.5">
                   Avg Deficit:{' '}
@@ -287,7 +293,7 @@ export const AnalyticsPage: React.FC = () => {
                     : 'Set BMR & calorie target'}
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] text-[#838D96] uppercase">
+              <span className="px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] text-[#838D96] uppercase">
                 {timeWindow}
               </span>
             </div>
@@ -349,12 +355,16 @@ export const AnalyticsPage: React.FC = () => {
           </div>
 
           {/* BMR & Metabolism Split Card */}
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+          <div className="rounded-[20px] arc-card p-4 space-y-3">
             <div>
-              <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">BMR & METABOLISM</div>
-              <div className="text-sm font-semibold text-white tabular-nums mt-1">
-                BMR: {bmr > 0 ? `${bmr.toLocaleString()} kcal` : '—'} • TDEE:{' '}
-                <span className="text-[#9CC8BA]">{tdee > 0 ? `${tdee.toLocaleString()} kcal` : '—'}</span>
+              <div className="arc-eyebrow">BMR & METABOLISM</div>
+              <div className="text-sm font-semibold text-[#F2F4F5] tabular-nums mt-1">
+                BMR {bmr > 0 ? bmr.toLocaleString() : '—'}
+                <span className="text-xs font-normal text-[#838D96] ml-1">kcal</span>
+                <span className="text-[#838D96] mx-2">·</span>
+                TDEE{' '}
+                <span className="text-[#9CC8BA]">{tdee > 0 ? tdee.toLocaleString() : '—'}</span>
+                <span className="text-xs font-normal text-[#838D96] ml-1">kcal</span>
               </div>
             </div>
 
@@ -375,9 +385,9 @@ export const AnalyticsPage: React.FC = () => {
           </div>
 
           {/* Muscle Volume Balance Horizontal Progress Bars */}
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+          <div className="rounded-[20px] arc-card p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">MUSCLE VOLUME BALANCE</div>
+              <div className="arc-eyebrow">MUSCLE VOLUME BALANCE</div>
               <span className="text-[11px] text-[#838D96]">Cycle Sets</span>
             </div>
 
@@ -427,23 +437,19 @@ export const AnalyticsPage: React.FC = () => {
                 type="button"
                 onClick={() => setSecondaryView('measurements')}
                 data-testid="analytics-measurements-card"
-                className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+                className="w-full rounded-[20px] arc-card p-4 flex items-center justify-between gap-3 text-left arc-press"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-                    <Ruler className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+                  <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center shrink-0">
+                    <Ruler className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-                      BODY MEASUREMENTS & WHtR
-                    </div>
-                    <div className="text-sm font-semibold text-white tabular-nums mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <div className="arc-eyebrow">BODY MEASUREMENTS & WHtR</div>
+                    <div className="text-sm font-semibold text-[#F2F4F5] tabular-nums mt-0.5 flex flex-wrap items-center gap-1.5">
                       {whtr ? (
                         <>
                           <span>WHtR {whtr.ratio.toFixed(2)}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] font-medium text-[#9CC8BA]">
-                            {whtr.label}
-                          </span>
+                          <span className="arc-pill-sage">{whtr.label}</span>
                           {waistDelta !== null && (
                             <span className="text-xs font-medium text-[#9CC8BA]">
                               ({waistDelta > 0 ? `+${waistDelta.toFixed(1)}` : waistDelta.toFixed(1)} cm)
@@ -456,7 +462,7 @@ export const AnalyticsPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+                <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.5} />
               </button>
             );
           })()}
@@ -464,24 +470,22 @@ export const AnalyticsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setSecondaryView('meals')}
-            className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+            className="w-full rounded-[20px] arc-card p-4 flex items-center justify-between gap-3 text-left arc-press"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-                <Utensils className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+              <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center shrink-0">
+                <Utensils className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
               </div>
               <div className="min-w-0">
-                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-                  TODAY’S MEALS
-                </div>
-                <div className="text-sm font-semibold text-white tabular-nums mt-0.5">
+                <div className="arc-eyebrow">TODAY’S MEALS</div>
+                <div className="text-sm font-semibold text-[#F2F4F5] tabular-nums mt-0.5">
                   {todayMeals.length > 0
                     ? `${todayMeals.length} ${todayMeals.length === 1 ? 'meal' : 'meals'} · ${todayMealCalories} kcal · ${todayMealProtein}g P`
                     : `0 meals · Target ${calorieCeiling} kcal / ${profile.proteinTargetMin || 150}g P`}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+            <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.5} />
           </button>
         </>
       )}

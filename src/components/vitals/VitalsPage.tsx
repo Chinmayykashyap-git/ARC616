@@ -45,13 +45,13 @@ import {
 function tonePillClass(tone: VitalTone): string {
   switch (tone) {
     case 'sage':
-      return 'bg-[#9CC8BA]/15 text-[#9CC8BA] border-[#9CC8BA]/35';
+      return 'bg-[#9CC8BA]/12 text-[#9CC8BA] border-[#9CC8BA]/20';
     case 'warn':
-      return 'bg-[#1E2328] text-[#F2F4F5] border-white/15';
+      return 'bg-white/[0.05] text-[#F2F4F5] border-white/[0.08]';
     case 'danger':
-      return 'bg-[#D95F5F]/15 text-[#D95F5F] border-[#D95F5F]/35';
+      return 'bg-[#D95F5F]/12 text-[#D95F5F] border-[#D95F5F]/20';
     default:
-      return 'bg-[#1E2328] text-[#838D96] border-[#1E2328]';
+      return 'bg-white/[0.04] text-[#838D96] border-white/[0.06]';
   }
 }
 
@@ -441,19 +441,17 @@ export const VitalsPage: React.FC = () => {
               type="button"
               onClick={openEditPersonModal}
               data-testid="edit-vital-person-chip"
-              className="flex-1 min-w-0 rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-transform duration-100"
+              className="flex-1 min-w-0 rounded-[20px] arc-card px-4 py-2.5 flex items-center justify-between gap-2 text-left arc-press"
             >
               <div className="min-w-0">
-                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-                  TRACKING PROFILE
-                </div>
+                <div className="arc-eyebrow">TRACKING PROFILE</div>
                 <div className="text-xs text-[#F2F4F5] font-medium tabular-nums truncate mt-0.5">
                   {activeProfile.name} · {activeProfile.age} yrs · {activeProfile.weightKg} kg ·{' '}
                   {formatGenderLabel(activeProfile.gender)}
                 </div>
               </div>
-              <span className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0">
-                <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span className="w-8 h-8 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center text-[#838D96] shrink-0">
+                <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
               </span>
             </button>
 
@@ -461,9 +459,9 @@ export const VitalsPage: React.FC = () => {
               type="button"
               onClick={() => setShowShareSheet(true)}
               data-testid="vitals-share-report-btn"
-              className="px-3.5 rounded-2xl bg-[#14181B] border border-[#9CC8BA]/30 text-xs font-medium text-[#9CC8BA] inline-flex flex-col items-center justify-center gap-0.5 shrink-0 active:scale-[0.98] transition-transform duration-100"
+              className="px-3.5 rounded-[20px] arc-panel-gold text-xs font-medium text-[#9CC8BA] inline-flex flex-col items-center justify-center gap-0.5 shrink-0 arc-press"
             >
-              <Share2 className="w-4 h-4" strokeWidth={1.75} />
+              <Share2 className="w-4 h-4" strokeWidth={1.5} />
               <span className="text-[10px] leading-none">Share Report</span>
             </button>
           </div>
@@ -472,8 +470,9 @@ export const VitalsPage: React.FC = () => {
 
       {/* Weekly Vitals Logger Card */}
       <form
+        id="vitals-logger-form"
         onSubmit={handleSaveReading}
-        className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-4"
+        className="rounded-[24px] arc-hero-card p-4 space-y-4"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -851,11 +850,22 @@ export const VitalsPage: React.FC = () => {
         </div>
 
         {entriesForProfile.length === 0 ? (
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-5 text-center space-y-1">
-            <div className="text-sm font-medium text-white">No readings yet</div>
+          <div className="rounded-[20px] arc-card p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center mx-auto">
+              <HeartPulse className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
+            </div>
             <p className="text-xs text-[#838D96]">
-              Log your first weekly sugar or BP check above for {activeProfile?.name || 'this profile'}.
+              No vitals logged yet for {activeProfile?.name || 'this profile'}.
             </p>
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('vitals-logger-form')?.scrollIntoView({ behavior: 'smooth' })
+              }
+              className="min-h-[36px] px-4 rounded-full bg-[#9CC8BA]/12 text-[#9CC8BA] border border-[#9CC8BA]/20 text-xs font-medium arc-press"
+            >
+              Log First Reading
+            </button>
           </div>
         ) : (
           <div className="space-y-2">
@@ -945,7 +955,7 @@ export const VitalsPage: React.FC = () => {
       {/* Doctor & WhatsApp Ready 4-Week Share Report Sheet */}
       {showShareSheet && fourWeekSummary && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm backdrop-fade flex items-end justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Share 4-Week Vitals Report"
@@ -953,7 +963,7 @@ export const VitalsPage: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4 view-transition"
+            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] arc-glass-sheet sheet-slide-up p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -1071,7 +1081,7 @@ export const VitalsPage: React.FC = () => {
       {/* Isolated Add / Edit Vital Profile Bottom Sheet (NEVER modifies main USER_PROFILE) */}
       {personModalMode && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-end justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm backdrop-fade flex items-end justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={personModalMode === 'add' ? 'Add Vitals Profile' : 'Edit Vitals Profile'}
@@ -1080,7 +1090,7 @@ export const VitalsPage: React.FC = () => {
           <form
             onSubmit={handleSavePerson}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4 view-transition"
+            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] arc-glass-sheet sheet-slide-up p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div>

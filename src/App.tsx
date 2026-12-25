@@ -36,13 +36,17 @@ const ViewRouter: React.FC = () => {
     secondaryView,
   } = useApp();
 
-  // State 1: Local DB or Supabase OAuth resolution splash (prevents any login flash)
+  // State 1: Local DB or Supabase OAuth resolution splash (dark obsidian shimmer, zero login flash)
   if (!ready || authLoading) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[#0B0D0F] flex flex-col items-center justify-center p-6 text-center space-y-3">
+      <div className="min-h-[100dvh] w-full arc-grid-bg flex flex-col items-center justify-center p-6 text-center space-y-5 relative">
+        <div className="arc-micro-grain" aria-hidden="true" />
         <ArcLogo height={26} />
-        <div className="text-xs text-[#838D96]">
-          {authLoading ? 'Signing you in…' : 'Loading local vault…'}
+        <div className="w-44 space-y-2">
+          <div className="h-1.5 w-full rounded-full arc-shimmer" />
+          <div className="text-[11px] font-medium tracking-wide text-[#838D96]">
+            {authLoading ? 'Signing you in…' : 'Preparing vault…'}
+          </div>
         </div>
       </div>
     );

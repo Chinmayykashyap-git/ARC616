@@ -1,18 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ChevronRight,
+  Droplets,
   Dumbbell,
   Flame,
-  Footprints,
-  HeartPulse,
   Menu,
   Moon,
   Play,
-  Scale,
   ShieldAlert,
   Sparkles,
   User,
+  Utensils,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -60,14 +59,21 @@ export const HomePage: React.FC = () => {
     upsertDailyCheckIn,
   } = useApp();
 
-  const [checkInFocus, setCheckInFocus] = useState<'weight' | 'steps' | 'calories' | null>(null);
+  const [checkInFocus] = useState<'weight' | 'steps' | 'calories' | null>(null);
   const [showBmrSheet, setShowBmrSheet] = useState(false);
   const [showNightLog, setShowNightLog] = useState(false);
   const [showReadinessBreakdown, setShowReadinessBreakdown] = useState(false);
+  const [ringsMounted, setRingsMounted] = useState(false);
   const [activeReviewStory, setActiveReviewStory] = useState<{
     type: ReviewStoryType;
     yearMonthOverride?: string;
   } | null>(null);
+
+  // Trigger smooth 700ms SVG ring & progress bar animation from 0 on mount
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setRingsMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const now = new Date();
   const isEveningPromptHour = now.getHours() >= 20;
@@ -223,6 +229,21 @@ export const HomePage: React.FC = () => {
 
   const todayIso = todayLocalIso;
   const todayMetric = bodyMetrics.find((m) => m.date === todayIso);
+  const todayMeals = todayMetric?.meals || [];
+  const todayCalories =
+    todayMeals.length > 0
+      ? todayMeals.reduce((sum, m) => sum + (m.calories || 0), 0)
+      : todayMetric?.caloriesConsumed || 0;
+  const todayProtein =
+    todayMeals.length > 0
+      ? todayMeals.reduce((sum, m) => sum + (m.protein || 0), 0)
+      : todayMetric?.proteinGrams || 0;
+  const proteinTarget = profile.proteinTargetMin > 0 ? profile.proteinTargetMin : 150;
+  const calorieProgressPct =
+    dailyTarget > 0 ? Math.min(100, Math.round((todayCalories / dailyTarget) * 100)) : 0;
+  const remainingCaloriesToday = Math.max(0, dailyTarget - todayCalories);
+  const proteinProgressPct =
+    proteinTarget > 0 ? Math.min(100, Math.round((todayProtein / proteinTarget) * 100)) : 0;
 
   const currentWeightDisplay = activeWeightKg > 0 ? toDisplayWeight(activeWeightKg, unit) : null;
   const targetWeightDisplay =
@@ -311,10 +332,13 @@ export const HomePage: React.FC = () => {
 
   const plateau = detectWeightPlateau(bodyMetrics);
 
-  const scrollToCheckIn = (field: 'weight' | 'steps' | 'calories') => {
-    setCheckInFocus(field);
-    const el = document.getElementById('daily-checkin-card');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const launchPrimaryWorkout = () => {
+    if (profile.sex === 'Female') {
+      const lightDay = (((profile.currentCycleDay - 1) % 4) + 1) as 1 | 2 | 3 | 4;
+      startLightToneWorkout(lightDay);
+    } else if (todayRoutine) {
+      startWorkoutForDay(todayRoutine.dayNumber);
+    }
   };
 
   const recentWorkouts = useMemo(() => workouts.slice(0, 4), [workouts]);
@@ -329,9 +353,9 @@ export const HomePage: React.FC = () => {
           onClick={() => setMoreOpen(true)}
           aria-label="Open menu"
           data-testid="home-menu-btn"
-          className="w-10 h-10 flex items-center justify-start text-white/90 active:scale-95 transition-transform"
+          className="w-10 h-10 flex items-center justify-start text-[#F2F4F5]/90 arc-press"
         >
-          <Menu className="w-6 h-6" strokeWidth={1.75} />
+          <Menu className="w-6 h-6" strokeWidth={1.5} />
         </button>
 
         {/* Center: True dead-center ΛRC 616 wordmark */}
@@ -343,7 +367,7 @@ export const HomePage: React.FC = () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           aria-label="ARC 616 Home"
-          className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center active:scale-95 transition-transform"
+          className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center arc-press"
         >
           <ArcLogo height={22} />
         </button>
@@ -354,9 +378,9 @@ export const HomePage: React.FC = () => {
           onClick={() => setSecondaryView('profile')}
           data-testid="home-profile-avatar"
           aria-label="Profile"
-          className="relative w-9 h-9 rounded-full active:scale-95 transition-transform"
+          className="relative w-9 h-9 rounded-full arc-press"
         >
-          <div className="w-9 h-9 rounded-full bg-[#14181B] border border-[#1E2328] flex items-center justify-center overflow-hidden">
+          <div className="w-9 h-9 rounded-full bg-[#14181B] border border-white/[0.06] flex items-center justify-center overflow-hidden">
             {profile.avatarDataUrl ? (
               <img
                 src={profile.avatarDataUrl}
@@ -364,7 +388,7 @@ export const HomePage: React.FC = () => {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <User className="w-4 h-4 text-[#838D96]" strokeWidth={1.75} />
+              <User className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
             )}
           </div>
           {showSyncedDot && (
@@ -385,10 +409,10 @@ export const HomePage: React.FC = () => {
 
       {/* Safety / Deload Banners */}
       {latestRecovery?.painOrSymptoms && (
-        <div className="arc-panel-crimson rounded-2xl p-3.5 flex items-start gap-3">
-          <ShieldAlert className="w-4 h-4 text-[#D95F5F] shrink-0 mt-0.5" strokeWidth={1.75} />
+        <div className="arc-panel-crimson rounded-[20px] p-3.5 flex items-start gap-3">
+          <ShieldAlert className="w-4 h-4 text-[#D95F5F] shrink-0 mt-0.5" strokeWidth={1.5} />
           <div className="text-xs space-y-1">
-            <div className="font-semibold text-white">Safety Protocol Active</div>
+            <div className="font-semibold text-[#F2F4F5]">Safety Protocol Active</div>
             <p className="text-[#838D96] leading-relaxed">
               Symptoms logged in Recovery. Stop aggravating movements, keep volume paused, and consult a clinician.
             </p>
@@ -397,14 +421,14 @@ export const HomePage: React.FC = () => {
       )}
 
       {!latestRecovery?.painOrSymptoms && latestRecovery?.deloadRecommended && (
-        <div className="arc-panel rounded-2xl p-3 flex items-center justify-between gap-2">
+        <div className="arc-card rounded-[20px] p-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-[#838D96]">
-            <AlertTriangle className="w-4 h-4 text-[#D95F5F] shrink-0" strokeWidth={1.75} />
+            <AlertTriangle className="w-4 h-4 text-[#D95F5F] shrink-0" strokeWidth={1.5} />
             <span>Readiness {latestRecovery.readinessScore}% — volume progression paused.</span>
           </div>
           <button
             onClick={() => setSecondaryView('recovery')}
-            className="px-2.5 py-1 rounded-full bg-[#1E2328] text-xs font-medium text-[#9CC8BA] shrink-0"
+            className="arc-pill-sage shrink-0 arc-press"
           >
             Audit
           </button>
@@ -415,10 +439,10 @@ export const HomePage: React.FC = () => {
       {deloadNudge.shouldNudge && !deloadDismissed && (
         <div
           data-testid="deload-nudge-banner"
-          className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3 flex items-start justify-between gap-3"
+          className="arc-panel-gold rounded-[20px] px-4 py-3 flex items-start justify-between gap-3"
         >
           <div className="space-y-0.5 min-w-0">
-            <div className="text-[10px] tracking-[0.18em] uppercase text-[#9CC8BA]">
+            <div className="arc-eyebrow text-[#9CC8BA]">
               DELOAD NUDGE · {deloadNudge.consecutiveStrongWeeks} WEEKS
             </div>
             <p className="text-xs text-[#F2F4F5]/90 leading-relaxed">{deloadNudge.message}</p>
@@ -427,9 +451,9 @@ export const HomePage: React.FC = () => {
             type="button"
             onClick={dismissDeloadNudge}
             aria-label="Dismiss Deload Nudge"
-            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0 arc-press"
           >
-            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
       )}
@@ -438,21 +462,19 @@ export const HomePage: React.FC = () => {
       {activeWorkout && (
         <button
           onClick={() => setActiveTab('train')}
-          className="w-full min-h-[54px] px-4 py-3 rounded-2xl bg-[#14181B] border border-[#9CC8BA]/30 flex items-center justify-between text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          className="w-full min-h-[54px] px-4 py-3 rounded-[20px] arc-panel-gold flex items-center justify-between text-left arc-press"
         >
           <div className="min-w-0">
-            <div className="text-[10px] tracking-[0.16em] uppercase text-[#9CC8BA]">Session In Progress</div>
-            <div className="text-sm font-semibold text-white truncate mt-0.5">
+            <div className="arc-eyebrow text-[#9CC8BA]">Session In Progress</div>
+            <div className="text-sm font-semibold text-[#F2F4F5] truncate mt-0.5">
               Day {activeWorkout.dayNumber} · {activeWorkout.routineTitle}
             </div>
           </div>
-          <span className="px-3 py-1 rounded-full bg-[#1E2328] text-[#9CC8BA] text-xs font-medium shrink-0">
-            Resume
-          </span>
+          <span className="arc-pill-sage shrink-0">Resume</span>
         </button>
       )}
 
-      {/* Goal-Aligned Daily Calorie Target Hero Card (#14181B) */}
+      {/* Primary Hero Card: Goal-Aligned Daily Calorie Target + Hairline Progress Bar */}
       <div
         role="button"
         tabIndex={0}
@@ -464,38 +486,59 @@ export const HomePage: React.FC = () => {
           }
         }}
         data-testid="target-plan-hero-card"
-        className="rounded-3xl bg-[#14181B] border border-[#1E2328] p-6 space-y-5 cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out"
+        className="rounded-[24px] arc-hero-card p-6 space-y-5 cursor-pointer arc-press"
       >
-        <div className="text-center space-y-2 pt-0.5">
-          <div className="text-[10px] font-medium tracking-[0.2em] uppercase text-[#838D96]">
+        <div className="text-center space-y-2.5 pt-0.5">
+          <div className="arc-eyebrow">
             {targetWeightDisplay !== null
               ? `DAILY TARGET · TO REACH ${targetWeightDisplay} ${unit.toUpperCase()}`
               : 'DAILY TARGET · GOAL PLAN'}
           </div>
-          <div className="flex items-baseline justify-center gap-1.5">
-            <span className="text-[44px] font-semibold tracking-[-0.03em] leading-none text-white tabular-nums">
+          <div className="flex items-baseline justify-center">
+            <span className="text-[44px] font-semibold tracking-[-0.03em] leading-none text-[#F2F4F5] tabular-nums">
               {dailyTarget > 0 ? dailyTarget.toLocaleString() : '—'}
             </span>
-            <span className="text-base font-medium text-[#9CC8BA]">kcal</span>
+            <span className="text-sm font-normal text-[#838D96] ml-1">kcal</span>
           </div>
-          <p className="text-xs text-[#838D96]">
-            Eat close to this each day to stay on track
-          </p>
+
+          {/* Hairline Horizontal Eaten vs. Target Progress Bar */}
+          {dailyTarget > 0 && (
+            <div className="max-w-[260px] mx-auto pt-1 space-y-1.5">
+              <div className="h-[3px] w-full rounded-full bg-[#1E2328] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#9CC8BA] shadow-[0_0_12px_rgba(156,200,186,0.4)] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ width: ringsMounted ? `${calorieProgressPct}%` : '0%' }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#838D96] tabular-nums">
+                <span>
+                  {todayCalories.toLocaleString()} / {dailyTarget.toLocaleString()} eaten
+                </span>
+                <span className="text-[#9CC8BA]">
+                  {remainingCaloriesToday > 0
+                    ? `${remainingCaloriesToday.toLocaleString()} left`
+                    : 'Target met'}
+                </span>
+              </div>
+            </div>
+          )}
+
           {tdee > 0 && (
-            <div className="text-[11px] text-[#838D96]/80 tabular-nums">
-              Maintenance: {tdee.toLocaleString()} kcal
+            <div className="text-[11px] text-[#838D96]/75 tabular-nums">
+              Maintenance {tdee.toLocaleString()} kcal
             </div>
           )}
         </div>
 
-        {/* Bottom 3-Pill Row: Current -> Target | Remaining To Go | Deadline & Days Left */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[#1E2328] text-xs">
-          <span className="font-medium text-white tabular-nums">
+        {/* Bottom 3-Pill Footer Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-white/[0.05] text-xs">
+          <span className="font-medium text-[#F2F4F5] tabular-nums">
             {currentWeightDisplay !== null ? currentWeightDisplay : '—'} →{' '}
-            {targetWeightDisplay !== null ? targetWeightDisplay : '—'} {unit}
+            {targetWeightDisplay !== null ? targetWeightDisplay : '—'}
+            <span className="text-[#838D96] font-normal ml-1">{unit}</span>
           </span>
 
-          <span className="bg-[#1E2328] text-[#9CC8BA] px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums">
+          <span className="arc-pill-sage tabular-nums">
             {remainingDisplay !== null
               ? remainingDisplay <= 0
                 ? 'Goal reached'
@@ -511,88 +554,152 @@ export const HomePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Zero-Hardware Morning Readiness Card (0-100 Circular SVG Ring) */}
+      {/* 2-Column Biometric Bento Row: Morning Readiness (Left) + Today's Fuel / Protein (Right) */}
       {(() => {
-        const radius = 25;
+        const radius = 26;
         const circumference = 2 * Math.PI * radius;
-        const strokeOffset = circumference * (1 - morningReadiness.score / 100);
-        const statusStyle =
+        const readinessOffset = ringsMounted
+          ? circumference * (1 - morningReadiness.score / 100)
+          : circumference;
+        const proteinOffset = ringsMounted
+          ? circumference * (1 - proteinProgressPct / 100)
+          : circumference;
+
+        const statusBadgeClass =
           morningReadiness.status === 'Optimal'
-            ? 'bg-[#9CC8BA]/15 text-[#9CC8BA] border-[#9CC8BA]/35'
+            ? 'arc-pill-sage'
             : morningReadiness.status === 'Recover'
-            ? 'bg-[#D95F5F]/15 text-[#D95F5F] border-[#D95F5F]/35'
-            : 'bg-[#1E2328] text-[#F2F4F5] border-white/10';
+            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-medium tracking-wide bg-[#D95F5F]/12 text-[#D95F5F] border border-[#D95F5F]/20'
+            : 'px-2.5 py-0.5 rounded-full text-[11px] font-medium tracking-wide bg-white/[0.05] text-[#F2F4F5] border border-white/[0.08]';
+
         return (
-          <div
-            role="button"
-            tabIndex={0}
-            data-testid="morning-readiness-card"
-            onClick={() => setShowReadinessBreakdown((v) => !v)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setShowReadinessBreakdown((v) => !v);
-              }
-            }}
-            className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3 cursor-pointer active:scale-[0.99] transition-transform duration-100"
-          >
-            <div className="flex items-center gap-3.5">
-              <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
-                <svg className="w-14 h-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r={radius}
-                    fill="none"
-                    stroke="#1E2328"
-                    strokeWidth="4.5"
-                  />
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r={radius}
-                    fill="none"
-                    stroke={morningReadiness.status === 'Recover' ? '#D95F5F' : '#9CC8BA'}
-                    strokeWidth="4.5"
-                    strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={strokeOffset}
-                  />
-                </svg>
-                <span className="absolute text-sm font-semibold text-white tabular-nums">
-                  {morningReadiness.score}
-                </span>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              {/* Left Bento Tile: Readiness Score */}
+              <div
+                role="button"
+                tabIndex={0}
+                data-testid="morning-readiness-card"
+                onClick={() => setShowReadinessBreakdown((v) => !v)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setShowReadinessBreakdown((v) => !v);
+                  }
+                }}
+                className="rounded-[20px] arc-card p-4 flex flex-col justify-between gap-3 cursor-pointer arc-press"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="arc-eyebrow">READINESS</span>
+                  <span className={statusBadgeClass}>{morningReadiness.status}</span>
+                </div>
+
+                <div className="flex items-center justify-center py-1">
+                  <div className="relative w-[68px] h-[68px] flex items-center justify-center">
+                    <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.06)"
+                        strokeWidth="3.2"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke={morningReadiness.status === 'Recover' ? '#D95F5F' : '#9CC8BA'}
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={readinessOffset}
+                        className="arc-ring-stroke"
+                      />
+                    </svg>
+                    <span className="absolute text-xl font-semibold tracking-[-0.03em] text-[#F2F4F5] tabular-nums">
+                      {morningReadiness.score}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[#838D96] leading-snug line-clamp-2">
+                  {morningReadiness.actionLine.replace(/^Readiness \d+\s*·\s*/, '')}
+                </p>
               </div>
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-medium tracking-[0.18em] uppercase text-[#838D96]">
-                    MORNING READINESS
-                  </span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${statusStyle}`}>
-                    {morningReadiness.status}
-                  </span>
+              {/* Right Bento Tile: Today's Fuel & Protein */}
+              <button
+                type="button"
+                onClick={() => setSecondaryView('meals')}
+                data-testid="home-fuel-bento-card"
+                className="rounded-[20px] arc-card p-4 flex flex-col justify-between gap-3 text-left arc-press"
+              >
+                <div className="flex items-center justify-between gap-1.5 w-full">
+                  <span className="arc-eyebrow">PROTEIN</span>
+                  <span className="arc-pill-sage tabular-nums">{proteinProgressPct}%</span>
                 </div>
-                <p className="text-xs text-[#F2F4F5] leading-snug">{morningReadiness.actionLine}</p>
-              </div>
+
+                <div className="flex items-center justify-center py-1 w-full">
+                  <div className="relative w-[68px] h-[68px] flex items-center justify-center">
+                    <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.06)"
+                        strokeWidth="3.2"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke="#9CC8BA"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={proteinOffset}
+                        className="arc-ring-stroke"
+                      />
+                    </svg>
+                    <div className="absolute flex items-baseline">
+                      <span className="text-lg font-semibold tracking-[-0.03em] text-[#F2F4F5] tabular-nums">
+                        {todayProtein}
+                      </span>
+                      <span className="text-[10px] font-normal text-[#838D96] ml-0.5">g</span>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[#838D96] leading-snug tabular-nums">
+                  {todayProtein < proteinTarget
+                    ? `${proteinTarget - todayProtein}g left · ${todayMeals.length} ${
+                        todayMeals.length === 1 ? 'meal' : 'meals'
+                      }`
+                    : `Goal hit · ${todayCalories.toLocaleString()} kcal`}
+                </p>
+              </button>
             </div>
 
             {showReadinessBreakdown && (
-              <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/[0.05] tabular-nums">
-                <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Sleep 35%</div>
-                  <div className="text-sm font-semibold text-white mt-0.5">
+              <div className="rounded-[20px] arc-card p-3.5 grid grid-cols-3 gap-2 tabular-nums view-transition">
+                <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+                  <div className="arc-eyebrow">Sleep 35%</div>
+                  <div className="text-sm font-semibold text-[#F2F4F5] mt-0.5">
                     {morningReadiness.breakdown.sleep}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Strain 35%</div>
-                  <div className="text-sm font-semibold text-white mt-0.5">
+                <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+                  <div className="arc-eyebrow">Strain 35%</div>
+                  <div className="text-sm font-semibold text-[#F2F4F5] mt-0.5">
                     {morningReadiness.breakdown.strain}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#0B0D0F] border border-[#1E2328] p-2.5 text-center">
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#838D96]">Fuel 30%</div>
+                <div className="rounded-xl bg-[#0B0D0F] border border-white/[0.05] p-2.5 text-center">
+                  <div className="arc-eyebrow">Fuel 30%</div>
                   <div className="text-sm font-semibold text-[#9CC8BA] mt-0.5">
                     {morningReadiness.breakdown.fuel}
                   </div>
@@ -603,37 +710,32 @@ export const HomePage: React.FC = () => {
         );
       })()}
 
-      {/* 4 Dark Circular Quick-Action Buttons (#1E2328) */}
-      <div className="grid grid-cols-4 gap-2 pt-0.5">
+      {/* Compact Single-Line Quick Action Pill Strip: Log Meal · Night Log · Vitals · Train */}
+      <div className="grid grid-cols-4 gap-2">
         {[
           {
-            label: 'Start',
-            icon: <Play className="w-5 h-5 text-[#9CC8BA]" strokeWidth={1.75} />,
-            onClick: () => {
-              if (profile.sex === 'Female') {
-                const lightDay = (((profile.currentCycleDay - 1) % 4) + 1) as 1 | 2 | 3 | 4;
-                startLightToneWorkout(lightDay);
-              } else if (todayRoutine) {
-                startWorkoutForDay(todayRoutine.dayNumber);
-              }
-            },
-            testId: 'start-workout-cta',
+            label: 'Log Meal',
+            icon: <Utensils className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />,
+            onClick: () => setSecondaryView('meals'),
+            testId: 'quick-log-meal',
           },
           {
-            label: 'Weight',
-            icon: <Scale className="w-5 h-5 text-white" strokeWidth={1.75} />,
-            onClick: () => scrollToCheckIn('weight'),
-          },
-          {
-            label: 'Steps',
-            icon: <Footprints className="w-5 h-5 text-white" strokeWidth={1.75} />,
-            onClick: () => scrollToCheckIn('steps'),
-          },
-          {
-            label: 'Check-In',
-            icon: <HeartPulse className="w-5 h-5 text-white" strokeWidth={1.75} />,
+            label: 'Night Log',
+            icon: <Moon className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />,
             onClick: () => setShowNightLog(true),
             testId: 'open-night-log-cta',
+          },
+          {
+            label: 'Vitals',
+            icon: <Droplets className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />,
+            onClick: () => setSecondaryView('vitals'),
+            testId: 'quick-vitals',
+          },
+          {
+            label: 'Train',
+            icon: <Play className="w-3.5 h-3.5 text-[#9CC8BA] shrink-0" strokeWidth={1.5} />,
+            onClick: launchPrimaryWorkout,
+            testId: 'start-workout-cta',
           },
         ].map((action) => (
           <button
@@ -641,12 +743,10 @@ export const HomePage: React.FC = () => {
             type="button"
             data-testid={action.testId}
             onClick={action.onClick}
-            className="flex flex-col items-center gap-1.5 active:scale-[0.98] transition-transform duration-100 ease-out"
+            className="min-h-[42px] px-2 rounded-full arc-card flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#F2F4F5] whitespace-nowrap arc-press"
           >
-            <span className="w-14 h-14 rounded-full bg-[#1E2328] border border-white/[0.04] flex items-center justify-center">
-              {action.icon}
-            </span>
-            <span className="text-[11px] font-medium text-[#838D96]">{action.label}</span>
+            {action.icon}
+            <span className="truncate">{action.label}</span>
           </button>
         ))}
       </div>
@@ -656,20 +756,20 @@ export const HomePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowNightLog(true)}
-          className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-3.5 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          className="w-full rounded-[20px] arc-card px-4 py-3.5 flex items-center justify-between gap-3 text-left arc-press"
         >
           <div className="flex items-center gap-3 min-w-0">
             <span className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-              <Moon className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+              <Moon className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white">Log tonight</div>
+              <div className="text-sm font-semibold text-[#F2F4F5]">Log tonight</div>
               <div className="text-xs text-[#838D96] truncate">
                 Steps, macros & sleep window for today’s verdict
               </div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.75} />
+          <ChevronRight className="w-4 h-4 text-[#838D96] shrink-0" strokeWidth={1.5} />
         </button>
       )}
 
@@ -678,21 +778,17 @@ export const HomePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowNightLog(true)}
-          className="w-full rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-3 flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform duration-100 ease-out"
+          className="w-full rounded-[20px] arc-card px-4 py-3 flex items-center justify-between gap-3 text-left arc-press"
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
-                TODAY’S VERDICT
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[10px] font-medium text-[#9CC8BA]">
-                {todayMetric.verdict.label}
-              </span>
+              <span className="arc-eyebrow">TODAY’S VERDICT</span>
+              <span className="arc-pill-sage">{todayMetric.verdict.label}</span>
             </div>
-            <p className="text-xs text-[#838D96] truncate mt-0.5">{todayMetric.verdict.summary}</p>
+            <p className="text-xs text-[#838D96] truncate mt-1">{todayMetric.verdict.summary}</p>
           </div>
           <div className="text-right shrink-0 tabular-nums">
-            <div className="text-base font-semibold text-white">{todayMetric.verdict.score}</div>
+            <div className="text-base font-semibold text-[#F2F4F5]">{todayMetric.verdict.score}</div>
             <div className="text-[10px] text-[#838D96]">/100</div>
           </div>
         </button>
@@ -700,17 +796,17 @@ export const HomePage: React.FC = () => {
 
       {/* Scheduled Sunday Weekly Review Banner */}
       {isSunday && !weeklyBannerDismissed && (
-        <div className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="rounded-[20px] arc-panel-gold px-4 py-3.5 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setActiveReviewStory({ type: 'weekly' })}
-            className="flex items-center gap-3 min-w-0 text-left flex-1 active:scale-[0.98] transition-transform duration-100 ease-out"
+            className="flex items-center gap-3 min-w-0 text-left flex-1 arc-press"
           >
             <span className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+              <Sparkles className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white">Your Weekly Review is ready</div>
+              <div className="text-sm font-semibold text-[#F2F4F5]">Your Weekly Review is ready</div>
               <div className="text-xs text-[#838D96]">Tap to view your 6-slide Sunday recap</div>
             </div>
           </button>
@@ -718,28 +814,28 @@ export const HomePage: React.FC = () => {
             type="button"
             onClick={dismissWeeklyBanner}
             aria-label="Dismiss Weekly Review banner"
-            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0 arc-press"
           >
-            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
       {/* Scheduled 1st-of-Month Monthly Review Banner */}
       {isFirstOfMonth && !monthlyBannerDismissed && (
-        <div className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="rounded-[20px] arc-panel-gold px-4 py-3.5 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() =>
               setActiveReviewStory({ type: 'monthly', yearMonthOverride: prevYearMonth })
             }
-            className="flex items-center gap-3 min-w-0 text-left flex-1 active:scale-[0.98] transition-transform duration-100 ease-out"
+            className="flex items-center gap-3 min-w-0 text-left flex-1 arc-press"
           >
             <span className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+              <Sparkles className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white">Your Monthly Review is ready</div>
+              <div className="text-sm font-semibold text-[#F2F4F5]">Your Monthly Review is ready</div>
               <div className="text-xs text-[#838D96]">Tap to view your 7-slide monthly recap</div>
             </div>
           </button>
@@ -747,22 +843,22 @@ export const HomePage: React.FC = () => {
             type="button"
             onClick={dismissMonthlyBanner}
             aria-label="Dismiss Monthly Review banner"
-            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+            className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0 arc-press"
           >
-            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
       {/* Plateau Prompt */}
       {plateau.isPlateau && (
-        <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-3.5 flex items-center justify-between gap-2.5">
+        <div className="rounded-[20px] arc-card p-3.5 flex items-center justify-between gap-2.5">
           <div className="text-xs text-[#838D96]">
-            <strong className="text-white">14-day plateau:</strong> Delta {toDisplayWeight(plateau.delta14d, unit)} {unit}. Add +1,500 daily steps?
+            <strong className="text-[#F2F4F5]">14-day plateau:</strong> Delta {toDisplayWeight(plateau.delta14d, unit)} {unit}. Add +1,500 daily steps?
           </div>
           <button
             onClick={() => updateProfile({ plateauStepBonus: (profile.plateauStepBonus || 0) + 1500 })}
-            className="min-h-[36px] px-3 rounded-full bg-[#1E2328] text-[#9CC8BA] font-medium text-xs shrink-0"
+            className="min-h-[34px] px-3 arc-pill-sage shrink-0 arc-press"
           >
             +1.5k
           </button>
@@ -785,42 +881,49 @@ export const HomePage: React.FC = () => {
       {/* Recent Activity Card Rows */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-medium tracking-[0.18em] uppercase text-[#838D96]">
-            RECENT ACTIVITY
-          </span>
+          <span className="arc-eyebrow">RECENT ACTIVITY</span>
           <button
             onClick={() => setActiveTab('analytics')}
-            className="text-xs text-[#838D96] hover:text-white flex items-center gap-0.5"
+            className="text-xs text-[#838D96] hover:text-[#F2F4F5] flex items-center gap-0.5"
           >
-            View All <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+            View All <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
 
         {recentWorkouts.length === 0 ? (
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-5 text-center space-y-1">
-            <div className="text-sm font-medium text-white">No sessions completed yet</div>
+          <div className="rounded-[20px] arc-card p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center mx-auto">
+              <Dumbbell className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
+            </div>
             <p className="text-xs text-[#838D96]">
-              Tap Start above to log Day {profile.currentCycleDay} ({todayRoutine?.title || 'ARC 616'}).
+              No sessions completed yet. Start Day {profile.currentCycleDay} when you’re ready.
             </p>
+            <button
+              type="button"
+              onClick={launchPrimaryWorkout}
+              className="min-h-[36px] px-4 rounded-full bg-[#9CC8BA]/12 text-[#9CC8BA] border border-[#9CC8BA]/20 text-xs font-medium arc-press"
+            >
+              Start Day {profile.currentCycleDay}
+            </button>
           </div>
         ) : (
           <div className="space-y-2">
             {recentWorkouts.map((w) => (
               <div
                 key={w.id}
-                className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-3.5 flex items-center justify-between gap-3"
+                className="rounded-[20px] arc-card p-3.5 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
                     {w.isRecoverySession ? (
-                      <Flame className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+                      <Flame className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
                     ) : (
-                      <Dumbbell className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.75} />
+                      <Dumbbell className="w-4 h-4 text-[#9CC8BA]" strokeWidth={1.5} />
                     )}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white truncate">
+                      <span className="text-sm font-semibold text-[#F2F4F5] truncate">
                         Day {w.dayNumber} · {w.routineTitle}
                       </span>
                     </div>
@@ -833,9 +936,7 @@ export const HomePage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-[#1E2328] text-[#9CC8BA] text-[11px] font-medium shrink-0">
-                  Completed
-                </span>
+                <span className="arc-pill-sage shrink-0">Completed</span>
               </div>
             ))}
           </div>
@@ -868,7 +969,7 @@ export const HomePage: React.FC = () => {
       {/* BMR & Metabolic Breakdown Bottom Sheet */}
       {showBmrSheet && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-end justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm backdrop-fade flex items-end justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="BMR and Metabolic Breakdown"
@@ -876,20 +977,20 @@ export const HomePage: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#14181B] border-t sm:border border-[#1E2328] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4 view-transition"
+            className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] arc-glass-sheet sheet-slide-up p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">MIFFLIN-ST JEOR</div>
-                <h3 className="text-lg font-semibold text-white mt-0.5">Goal Plan & Daily Target</h3>
+                <div className="arc-eyebrow">MIFFLIN-ST JEOR</div>
+                <h3 className="text-lg font-semibold text-[#F2F4F5] mt-0.5">Goal Plan & Daily Target</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBmrSheet(false)}
-                className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96]"
+                className="w-9 h-9 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center text-[#838D96] arc-press"
                 aria-label="Close Target Plan Breakdown"
               >
-                <X className="w-4 h-4" strokeWidth={1.75} />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 

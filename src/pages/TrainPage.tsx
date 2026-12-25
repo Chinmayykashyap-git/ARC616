@@ -159,7 +159,7 @@ const SwipeSetRow: React.FC<SwipeSetRowProps> = ({ setItem, isActiveRow, pulseBa
             {(pulseBadge || setItem.isPR) && (
               <span
                 data-testid={`set-pr-badge-${setItem.setNumber}`}
-                className="px-2 py-0.5 rounded-full bg-[#9CC8BA]/15 border border-[#9CC8BA]/35 text-[#9CC8BA] text-[10px] font-semibold tabular-nums"
+                className="arc-pill-sage tabular-nums"
               >
                 {pulseBadge || 'NEW PR'}
               </span>
@@ -485,10 +485,10 @@ export const TrainPage: React.FC = () => {
         {deloadNudge.shouldNudge && !deloadDismissed && (
           <div
             data-testid="train-deload-nudge-banner"
-            className="rounded-2xl bg-[#14181B] border border-[#9CC8BA]/25 px-4 py-3 flex items-start justify-between gap-3"
+            className="rounded-[20px] arc-panel-gold px-4 py-3 flex items-start justify-between gap-3"
           >
             <div className="space-y-0.5 min-w-0">
-              <div className="text-[10px] tracking-[0.18em] uppercase text-[#9CC8BA]">
+              <div className="arc-eyebrow text-[#9CC8BA]">
                 DELOAD NUDGE · {deloadNudge.consecutiveStrongWeeks} WEEKS
               </div>
               <p className="text-xs text-[#F2F4F5]/90 leading-relaxed">{deloadNudge.message}</p>
@@ -497,9 +497,9 @@ export const TrainPage: React.FC = () => {
               type="button"
               onClick={dismissDeloadNudge}
               aria-label="Dismiss Deload Nudge"
-              className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0"
+              className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] shrink-0 arc-press"
             >
-              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           </div>
         )}
@@ -522,7 +522,7 @@ export const TrainPage: React.FC = () => {
           defaultCollapsed={false}
         />
 
-        <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3.5">
+        <div className="rounded-[20px] arc-card p-4 space-y-3.5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
@@ -988,13 +988,13 @@ export const TrainPage: React.FC = () => {
   return (
     <div className="space-y-4 pb-8">
       {/* Biometric Luxury Active Header: Title + Prominent Stopwatch + Subtle Rest Badge */}
-      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+      <div className="rounded-[24px] arc-hero-card p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] tracking-[0.18em] uppercase text-[#838D96]">
+            <div className="arc-eyebrow">
               CYCLE {activeWorkout.cycleNumber} · ACTIVE SESSION
             </div>
-            <h2 className="text-lg font-semibold text-white truncate mt-0.5">
+            <h2 className="text-lg font-semibold text-[#F2F4F5] truncate mt-0.5">
               Day {activeWorkout.dayNumber} · {activeWorkout.routineTitle}
             </h2>
           </div>
@@ -1002,18 +1002,18 @@ export const TrainPage: React.FC = () => {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setFocusMode(true)}
-              className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#9CC8BA] active:scale-[0.98]"
+              className="w-9 h-9 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center text-[#9CC8BA] arc-press"
               aria-label="Enter Focus Mode"
               title="Focus Mode"
             >
-              <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
+              <Maximize2 className="w-4 h-4" strokeWidth={1.5} />
             </button>
             <button
               onClick={() => setConfirmDiscard(true)}
-              className="w-9 h-9 rounded-full bg-[#1E2328] flex items-center justify-center text-[#838D96] hover:text-[#D95F5F] active:scale-[0.98]"
+              className="w-9 h-9 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center text-[#838D96] hover:text-[#D95F5F] arc-press"
               aria-label="Discard Workout"
             >
-              <X className="w-4 h-4" strokeWidth={1.75} />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
@@ -1087,7 +1087,7 @@ export const TrainPage: React.FC = () => {
         const isSwappedToBodyweight = Boolean(ex.usingBodyweightFallback);
 
         return (
-          <div key={ex.configId} className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-2.5">
+          <div key={ex.configId} className="rounded-[20px] arc-card p-4 space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">

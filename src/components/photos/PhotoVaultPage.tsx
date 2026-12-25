@@ -4,7 +4,6 @@ import {
   Check,
   Lock,
   MoveHorizontal,
-  Plus,
   Trash2,
   X,
 } from 'lucide-react';
@@ -197,26 +196,26 @@ export const PhotoVaultPage: React.FC = () => {
       {/* Quiet On-Device Privacy Lock Badge */}
       <div
         data-testid="photo-vault-privacy-badge"
-        className="rounded-2xl bg-[#14181B] border border-[#1E2328] px-4 py-3 flex items-center justify-between gap-3"
+        className="rounded-[20px] arc-card px-4 py-3 flex items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-full bg-[#1E2328] flex items-center justify-center shrink-0">
-            <Lock className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.75} />
+          <div className="w-8 h-8 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center shrink-0">
+            <Lock className="w-3.5 h-3.5 text-[#9CC8BA]" strokeWidth={1.5} />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-white">Private Photo Vault</div>
+            <div className="text-xs font-semibold text-[#F2F4F5]">Private Photo Vault</div>
             <div className="text-[11px] text-[#838D96]">
               Stored only on this device. Never uploaded to cloud.
             </div>
           </div>
         </div>
-        <span className="px-2.5 py-1 rounded-full bg-[#1E2328] text-[10px] font-medium text-[#9CC8BA] shrink-0 tabular-nums">
+        <span className="arc-pill-sage shrink-0 tabular-nums">
           {localProgressPhotos.length} local
         </span>
       </div>
 
       {/* Add Photo Card / Composer */}
-      <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-4 space-y-3">
+      <div className="rounded-[20px] arc-card p-4 space-y-3">
         <input
           ref={fileInputRef}
           type="file"
@@ -227,22 +226,21 @@ export const PhotoVaultPage: React.FC = () => {
         />
 
         {!pendingDataUrl ? (
-          <button
-            type="button"
-            disabled={compressing}
-            onClick={() => fileInputRef.current?.click()}
-            data-testid="photo-vault-upload-btn"
-            className="w-full min-h-[52px] rounded-2xl bg-[#1E2328] border border-[#9CC8BA]/30 text-sm font-semibold text-[#9CC8BA] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100"
-          >
-            {compressing ? (
-              <span>Compressing on device…</span>
-            ) : (
-              <>
-                <Camera className="w-4 h-4" strokeWidth={2} />
-                Add Progress Photo
-              </>
-            )}
-          </button>
+          compressing ? (
+            <div className="w-full min-h-[52px] rounded-2xl arc-shimmer flex items-center justify-center text-xs text-[#838D96]">
+              Compressing privately on device…
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              data-testid="photo-vault-upload-btn"
+              className="w-full min-h-[52px] rounded-2xl bg-[#9CC8BA]/12 border border-[#9CC8BA]/20 text-sm font-semibold text-[#9CC8BA] flex items-center justify-center gap-2 arc-press"
+            >
+              <Camera className="w-4 h-4" strokeWidth={1.5} />
+              Add Progress Photo
+            </button>
+          )
         ) : (
           <form onSubmit={handleSavePhoto} className="space-y-3">
             <div className="flex items-center justify-between">
@@ -463,14 +461,20 @@ export const PhotoVaultPage: React.FC = () => {
         </div>
 
         {filteredPhotos.length === 0 ? (
-          <div className="rounded-2xl bg-[#14181B] border border-[#1E2328] p-6 text-center space-y-2">
-            <div className="w-10 h-10 rounded-full bg-[#1E2328] flex items-center justify-center mx-auto">
-              <Plus className="w-4 h-4 text-[#9CC8BA]" />
+          <div className="rounded-[20px] arc-card p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#1E2328] border border-white/[0.05] flex items-center justify-center mx-auto">
+              <Camera className="w-4 h-4 text-[#838D96]" strokeWidth={1.5} />
             </div>
-            <div className="text-sm font-medium text-white">No photos stored yet</div>
             <p className="text-xs text-[#838D96]">
-              Upload Front, Side, or Back check-in photos. Everything stays 100% private in local device storage.
+              No progress photos saved yet. Everything stays strictly on this device.
             </p>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[36px] px-4 rounded-full bg-[#9CC8BA]/12 text-[#9CC8BA] border border-[#9CC8BA]/20 text-xs font-medium arc-press"
+            >
+              Add First Photo
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
